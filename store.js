@@ -7,7 +7,9 @@ import { idioma } from "./i18n.js";
 const CAMPOS = ["nombre", "bodega", "denominacion", "pais", "tipo", "uvas", "anada",
   "botellas", "estado", "ventana", "puntuacion", "cata", "notas", "imagen_url", "ubicacion",
   // Vinos probados (supabase/probados.sql).
-  "lista", "lugar", "fecha_probado", "mi_nota", "precio", "precio_url"];
+  "lista", "lugar", "fecha_probado", "mi_nota", "precio", "precio_url",
+  // Traducción al alemán de la cata y las notas (supabase/traducciones.sql).
+  "cata_de", "notas_de"];
 
 function limpiar(vino) {
   const out = {};
@@ -152,6 +154,10 @@ async function crearStoreSupabase() {
     // «¿Qué abro hoy?»: { comentario, recomendaciones: [{ vino_id, motivo, servicio }] }.
     sumiller: {
       recomendar(pregunta) { return invocar("recomendar", { pregunta, dueno: acceso.dueno, idioma: idioma() }); },
+    },
+    // Traduce al alemán la cata y las notas de un vino y las guarda: { vino }.
+    traductor: {
+      traducir(id) { return invocar("traducir", { vino_id: id }); },
     },
     // Lee la foto de una etiqueta con Claude: { vino: {...campos}, aviso }.
     etiqueta: {

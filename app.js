@@ -1,7 +1,7 @@
 import { crearStore, vinosIniciales, comprarIniciales } from "./store.js";
 import { normalizar, estaNormalizada } from "./normalizar.js";
 import { estadoSegunVentana, leerVentana } from "./ventana.js";
-import { tr, locale, minus, paisTxt, uvasTxt, ventanaTxt, trProgreso, traducirEstatico, enlazarIdioma } from "./i18n.js";
+import { tr, idioma, locale, minus, paisTxt, uvasTxt, ventanaTxt, trProgreso, traducirEstatico, enlazarIdioma } from "./i18n.js";
 
 const TIPOS = [
   ["tinto", "Tintos"], ["blanco", "Blancos"], ["espumoso", "Espumosos"],
@@ -436,8 +436,8 @@ function pintarFicha() {
         ${lineaHtml(v)}
         ${diarioHtml(v)}
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(cataTxt(v))}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(notasTxt(v))}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
         <div class="stock">
@@ -475,8 +475,8 @@ function pintarFichaProbado(v, meta, puntos) {
           </div>
         </div>
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(cataTxt(v))}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(notasTxt(v))}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
         <button class="btn ghost icono editar" type="button" data-editar aria-label="${tr("Editar")}" title="${tr("Editar")}"><svg aria-hidden="true"><use href="#i-editar"/></svg></button>
@@ -508,8 +508,8 @@ function pintarFichaComprar(v, meta, puntos) {
           </div>
         </div>
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(cataTxt(v))}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(notasTxt(v))}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
         <button class="btn ghost editar" type="button" data-editar><svg aria-hidden="true"><use href="#i-editar"/></svg>${tr("Editar")}</button>
@@ -517,6 +517,36 @@ function pintarFichaComprar(v, meta, puntos) {
         <button class="btn primary pasar" type="button" data-comprado><svg aria-hidden="true"><use href="#i-bodega"/></svg>${tr("Ya lo compré")}</button>
       </div>
     </div>`);
+}
+
+// En alemán, la cata y las notas traducidas si ya las hay; si no, las originales.
+const cataTxt = (v) => (idioma() === "de" && v.cata_de ? v.cata_de : v.cata);
+const notasTxt = (v) => (idioma() === "de" && v.notas_de ? v.notas_de : v.notas);
+
+// Pide en segundo plano la traducción al alemán de la cata y las notas de
+// un vino. Si falla, se sigue viendo el texto original.
+async function traducir(id) {
+  if (!store.traductor || soloVer()) return;
+  try {
+    const { vino } = await store.traductor.traducir(id);
+    const v = vinos.find((x) => x.id === vino.id);
+    if (!v) return;
+    v.cata_de = vino.cata_de;
+    v.notas_de = vino.notas_de;
+    render();
+  } catch (err) { console.warn("Sin traducción", err); }
+}
+
+// Con la app en alemán, traduce los vinos que aún no tienen traducción (por
+// ejemplo, los añadidos desde el chat de Claude). Uno detrás de otro y como
+// mucho 15 cada vez, para no gastar de golpe.
+let traduciendo = false;
+async function traducirPendientes() {
+  if (traduciendo || idioma() !== "de" || !store?.traductor || soloVer()) return;
+  traduciendo = true;
+  const pendientes = vinos.filter((v) => (v.cata && !v.cata_de) || (v.notas && !v.notas_de)).slice(0, 15);
+  for (const v of pendientes) await traducir(v.id);
+  traduciendo = false;
 }
 
 // Fuentes de las puntuaciones (enlaces) y botón para volver a buscarlas.
@@ -1285,10 +1315,15 @@ async function guardar(e) {
   // Un precio cambiado a mano deja de ser el aproximado que buscó la app.
   // En la lista de la compra el enlace lo escribe Luis y se respeta.
   if (editando && !("precio_url" in datos) && datos.precio !== (editando.precio == null ? null : Number(editando.precio))) datos.precio_url = null;
+  // Si cambian la cata o las notas, la traducción vieja se borra y se pide otra.
+  const textoNuevo = editando ? datos.cata !== (editando.cata ?? null) || datos.notas !== (editando.notas ?? null) : !!(datos.cata || datos.notas);
+  if (editando && datos.cata !== (editando.cata ?? null)) datos.cata_de = null;
+  if (editando && datos.notas !== (editando.notas ?? null)) datos.notas_de = null;
   try {
     if (editando) {
       const v = await store.actualizar(editando.id, datos);
       vinos = vinos.map((x) => (x.id === v.id ? v : x));
+      if (textoNuevo) traducir(v.id);
     } else {
       // La lista solo se manda si no es la bodega, que es la de por defecto.
       if (pestana !== "bodega") datos.lista = pestana;
@@ -1301,6 +1336,7 @@ async function guardar(e) {
           .catch((e) => toast(tr("No se pudo guardar tu foto: ") + e.message));
       } else if (store.fotos) fotoAutomatica(nuevo.id).then((e) => e && toast(tr("Sin foto: ") + e));
       if (store.puntuaciones) buscarPuntuaciones(nuevo.id);
+      if (textoNuevo) traducir(nuevo.id);
     }
     $("#dlg").close();
     render();
@@ -1510,7 +1546,7 @@ async function anadirABodega(v) {
 
 // Datos de un vino para copiarlo a otra lista.
 function copiaDe(v) {
-  const campos = ["nombre", "bodega", "denominacion", "pais", "tipo", "uvas", "anada", "puntuacion", "cata", "notas", "precio", "precio_url"];
+  const campos = ["nombre", "bodega", "denominacion", "pais", "tipo", "uvas", "anada", "puntuacion", "cata", "notas", "cata_de", "notas_de", "precio", "precio_url"];
   return Object.fromEntries(campos.map((k) => [k, v[k] ?? null]));
 }
 
@@ -1709,6 +1745,7 @@ function cambioDeIdioma() {
   pintarPestana();
   pintarAcceso();
   if (store) render();
+  traducirPendientes();
   if (!$("#dlg").open) return;
   resumirSecciones();
   pintarNota();
@@ -1762,6 +1799,7 @@ async function mostrar(usuario) {
     consumos = [];
   }
   render();
+  traducirPendientes();
 }
 
 function enlazar() {
