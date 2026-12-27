@@ -106,6 +106,17 @@ Al añadir un probado, la foto que haces con «Hacer una foto a la botella» se 
 rellena los datos. Al guardar se buscan puntuaciones y precio. Un precio escrito a mano no se sobrescribe.
 Desde la ficha, «Añadir a la bodega» crea una copia en la bodega con una botella.
 
+## Idiomas (español y alemán)
+
+Los botones con banderas ES / DE de la cabecera cambian toda la interfaz de
+idioma al momento; la elección se recuerda en cada navegador
+(`localStorage` «bodega-idioma»). Los textos se escriben en español en
+`index.html` y `app.js` (con `tr("…")`) y su traducción está en `i18n.js`;
+si falta una, se ve el español. Países y fórmulas de la ventana («hasta
+2030» → «bis 2030») también se traducen al mostrarlos. «¿Qué abro hoy?»
+responde en el idioma elegido (la función `recomendar` recibe `idioma`).
+Lo que escribes en cada vino (cata, notas…) se guarda tal cual.
+
 ## Compartir la bodega
 
 En Supabase, *SQL Editor*: pega `supabase/compartir.sql` y pulsa *Run*. Después, en la app, menú ⋯ →

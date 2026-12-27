@@ -5,7 +5,8 @@
 //   guardar aún no ha empezado
 //   punto   abierta y termina más adelante
 // Entiende textos como «2027–2035», «hasta 2028», «antes de 2027»,
-// «desde 2030», «acabó en 2022» o «2027». Sin años devuelve null.
+// «desde 2030», «acabó en 2022» o «2027», y lo mismo en alemán. Sin años
+// devuelve null.
 // La misma regla está en supabase/functions/reconocer-vino/index.ts.
 
 export function leerVentana(texto) {
@@ -14,9 +15,10 @@ export function leerVentana(texto) {
   if (!anos.length) return null;
   if (anos.length >= 2) return { desde: Math.min(...anos), hasta: Math.max(...anos) };
   const [a] = anos;
-  if (/antes de/.test(t)) return { desde: null, hasta: a - 1 };
-  if (/hasta|acab|termin/.test(t)) return { desde: null, hasta: a };
-  if (/desde|a partir/.test(t)) return { desde: a, hasta: null };
+  // También en alemán: «vor 2027», «bis 2028», «ab 2030».
+  if (/antes de|\bvor\b/.test(t)) return { desde: null, hasta: a - 1 };
+  if (/hasta|acab|termin|\bbis\b|endete/.test(t)) return { desde: null, hasta: a };
+  if (/desde|a partir|\bab\b/.test(t)) return { desde: a, hasta: null };
   return { desde: a, hasta: a };
 }
 

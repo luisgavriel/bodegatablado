@@ -1,12 +1,16 @@
 import { crearStore, vinosIniciales, comprarIniciales } from "./store.js";
 import { normalizar, estaNormalizada } from "./normalizar.js";
 import { estadoSegunVentana, leerVentana } from "./ventana.js";
+import { tr, locale, minus, paisTxt, uvasTxt, ventanaTxt, trProgreso, traducirEstatico, enlazarIdioma } from "./i18n.js";
 
 const TIPOS = [
   ["tinto", "Tintos"], ["blanco", "Blancos"], ["espumoso", "Espumosos"],
   ["rosado", "Rosados"], ["otro", "Otros"],
 ];
-const ESTADOS = { urg: "Urgente", ya: "Beber ya", punto: "En su punto", guardar: "Guardar" };
+// Nombres en español; tipos() y ESTADOS los dan en el idioma elegido.
+const tipos = () => TIPOS.map(([k, nombre]) => [k, tr(nombre)]);
+const ESTADOS_ES = { urg: "Urgente", ya: "Beber ya", punto: "En su punto", guardar: "Guardar" };
+const ESTADOS = new Proxy(ESTADOS_ES, { get: (o, k) => (typeof o[k] === "string" ? tr(o[k]) : o[k]) });
 const URGENCIA = { urg: 0, ya: 1, punto: 2, guardar: 3 };
 // Órdenes de cada pestaña; el primero es el de por defecto.
 const ORDENES = {
@@ -110,7 +114,7 @@ const claveNombre = (s) => plano(s).replace(/[^a-z0-9]+/g, " ").trim();
 
 function fallo(e) {
   console.error(e);
-  toast("No se pudo guardar: " + (e.message || e));
+  toast(tr("No se pudo guardar: ") + (e.message || e));
 }
 
 // ---- Render ----
@@ -236,22 +240,22 @@ const denominacionCorta = (d) => String(d ?? "").replace(/\s*\(.*?\)\s*/g, " ")
 
 // Números a la española: 8,5 · 24 €. Con precio_url el precio lo ha buscado
 // la app y es aproximado.
-const cifra = (n) => Number(n).toLocaleString("es-ES", { maximumFractionDigits: 1 });
+const cifra = (n) => Number(n).toLocaleString(locale(), { maximumFractionDigits: 1 });
 // En la lista de la compra el enlace es el de la tienda, así que el precio
 // se da por bueno.
 const precioTexto = (v) => (v.precio == null ? ""
-  : `${v.precio_url && listaDe(v) !== "comprar" ? "≈ " : ""}${Number(v.precio).toLocaleString("es-ES", { maximumFractionDigits: 2 })} €`);
-const euros = (n) => `${Math.round(n).toLocaleString("es-ES")} €`;
+  : `${v.precio_url && listaDe(v) !== "comprar" ? "≈ " : ""}${Number(v.precio).toLocaleString(locale(), { maximumFractionDigits: 2 })} €`);
+const euros = (n) => `${Math.round(n).toLocaleString(locale())} €`;
 const urlWeb = (u) => /^https?:\/\//.test(u ?? "");
-const fechaTexto = (f) => (f ? new Date(`${f}T12:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "");
+const fechaTexto = (f) => (f ? new Date(`${f}T12:00`).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "");
 // Fecha de hoy en formato AAAA-MM-DD (hora local), para el campo de fecha.
 const hoyIso = () => new Date().toLocaleDateString("sv-SE");
 
 // Tu nota de un vino probado: la cifra dentro de un anillo que se llena
 // según la nota sobre 10.
 function miNotaHtml(n) {
-  if (n == null) return `<span class="mi-nota vacia" aria-label="Sin tu nota"><b>—</b></span>`;
-  return `<span class="mi-nota" style="--p:${Number(n) * 10}%" aria-label="Tu nota: ${cifra(n)} de 10"><b>${cifra(n)}</b></span>`;
+  if (n == null) return `<span class="mi-nota vacia" aria-label="${tr("Sin tu nota")}"><b>—</b></span>`;
+  return `<span class="mi-nota" style="--p:${Number(n) * 10}%" aria-label="${tr("Tu nota: {n} de 10", { n: cifra(n) })}"><b>${cifra(n)}</b></span>`;
 }
 
 // Marcador de la galería: dos casillas fijas, la mejor nota de las guías
@@ -262,9 +266,9 @@ const casilla = (titulo, val, sub, vacia, title = "") =>
 function casillaGuias(guias) {
   const [mejor, ...resto] = guias;
   return mejor
-    ? casilla("Guías", `${esc(mejor.nota)}${resto.length ? `<small>+${resto.length}</small>` : ""}`,
+    ? casilla(tr("Guías"), `${esc(mejor.nota)}${resto.length ? `<small>+${resto.length}</small>` : ""}`,
       esc(mejor.guia), false, guias.map((g) => g.texto).join(" · "))
-    : casilla("Guías", "—", "Sin nota", true);
+    : casilla(tr("Guías"), "—", tr("Sin nota"), true);
 }
 function marcadorHtml(texto) {
   const { guias, vivino } = leerPuntuacion(texto);
@@ -272,7 +276,7 @@ function marcadorHtml(texto) {
     ${casillaGuias(guias)}
     ${vivino
       ? casilla("Vivino", vivino.cifra, `<span class="st" aria-hidden="true">${estrellas(vivino.nota)}</span>`, false, vivino.texto)
-      : casilla("Vivino", "—", "Sin nota", true)}
+      : casilla("Vivino", "—", tr("Sin nota"), true)}
   </div>`;
 }
 
@@ -296,7 +300,7 @@ function lineaHtml(v) {
   return `<div class="linea ${esc(v.estado ?? "")}" aria-hidden="true">
     <div class="barra">
       <span class="tramo${w.hasta == null ? " abierto" : ""}" style="left:${pos(desde)};width:calc(${pos(fin + 1)} - ${pos(desde)})"></span>
-      <span class="hoy" style="left:${pos(hoy)}" title="Hoy"></span>
+      <span class="hoy" style="left:${pos(hoy)}" title="${tr("Hoy")}"></span>
     </div>
     <div class="ejes">${ejes.map(([a, x, clase]) => `<span class="${clase}" style="left:${pos(x)}">${a}</span>`).join("")}</div>
   </div>`;
@@ -305,19 +309,19 @@ function lineaHtml(v) {
 function filaVino(v) {
   if (esProbado(v)) return filaProbado(v);
   if (listaDe(v) === "comprar") return filaComprar(v);
-  const meta = [v.bodega, v.denominacion, v.pais].filter(Boolean).join(" · ");
+  const meta = [v.bodega, v.denominacion, paisTxt(v.pais)].filter(Boolean).join(" · ");
   const metaCorta = [v.bodega, denominacionCorta(v.denominacion)].filter(Boolean).join(" · ");
   // En la lista compacta del móvil solo se ve el estado, sin la ventana.
-  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? `<span class="w-vent"> · ${esc(v.ventana)}</span>` : ""}` : esc(v.ventana ?? "");
+  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? `<span class="w-vent"> · ${esc(ventanaTxt(v.ventana))}</span>` : ""}` : esc(ventanaTxt(v.ventana));
   const puntos = puntuacionHtml(v.puntuacion) + mejorNotaHtml(v.puntuacion);
   return `
     <li class="wine${v.botellas === 0 ? " agotado" : ""}" data-id="${v.id}">
       <div class="foto ${esc(v.tipo)}" data-ficha>${imagen(v)}<span class="qty" aria-hidden="true">×${v.botellas}</span></div>
       <div class="main" data-ficha>
-        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></p>
+        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></p>
         ${meta ? `<p class="meta larga">${esc(meta)}</p>` : ""}
         ${metaCorta ? `<p class="meta corta">${esc(metaCorta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${ventana || puntos ? `<p class="eval">
           ${ventana ? `<span class="win ${esc(v.estado ?? "")}">${ventana}</span>` : ""}
           ${puntos}
@@ -326,9 +330,9 @@ function filaVino(v) {
       </div>
       ${marcadorHtml(v.puntuacion)}
       <div class="stock-col"><div class="stock">
-        <button class="step" type="button" data-delta="-1" aria-label="Quitar una botella" ${v.botellas === 0 ? "disabled" : ""}>−</button>
-        <span class="n" aria-label="${v.botellas} ${v.botellas === 1 ? "botella" : "botellas"}">${v.botellas}</span>
-        <button class="step" type="button" data-delta="1" aria-label="Añadir una botella">+</button>
+        <button class="step" type="button" data-delta="-1" aria-label="${tr("Quitar una botella")}" ${v.botellas === 0 ? "disabled" : ""}>−</button>
+        <span class="n" aria-label="${botellasTexto(v.botellas)}">${v.botellas}</span>
+        <button class="step" type="button" data-delta="1" aria-label="${tr("Añadir una botella")}">+</button>
       </div></div>
     </li>`;
 }
@@ -336,7 +340,7 @@ function filaVino(v) {
 // Fila (o tarjeta) de un vino probado: dónde y cuándo, el precio y tu nota
 // en lugar de la ventana y las botellas.
 function filaProbado(v) {
-  const meta = [v.bodega, v.denominacion, v.pais].filter(Boolean).join(" · ");
+  const meta = [v.bodega, v.denominacion, paisTxt(v.pais)].filter(Boolean).join(" · ");
   const metaCorta = [v.bodega, denominacionCorta(v.denominacion)].filter(Boolean).join(" · ");
   const donde = [v.lugar, fechaTexto(v.fecha_probado)].filter(Boolean).join(" · ");
   const precio = precioTexto(v);
@@ -345,20 +349,20 @@ function filaProbado(v) {
     <li class="wine probado" data-id="${v.id}">
       <div class="foto ${esc(v.tipo)}" data-ficha>${imagen(v)}</div>
       <div class="main" data-ficha>
-        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></p>
+        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></p>
         ${meta ? `<p class="meta larga">${esc(meta)}</p>` : ""}
         ${metaCorta ? `<p class="meta corta">${esc(metaCorta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${donde ? `<p class="meta donde"><svg aria-hidden="true"><use href="#i-copa"/></svg><span>${esc(donde)}</span></p>` : ""}
         ${precio || puntos ? `<p class="eval">
-          ${precio ? `<span class="precio" title="${v.precio_url ? "Precio aproximado de la botella en tiendas" : "Precio de la botella"}">${precio}</span>` : ""}
+          ${precio ? `<span class="precio" title="${tr(v.precio_url ? "Precio aproximado de la botella en tiendas" : "Precio de la botella")}">${precio}</span>` : ""}
           ${puntos}
         </p>` : ""}
       </div>
       <div class="marcador">
-        ${v.mi_nota != null ? casilla("Tu nota", cifra(v.mi_nota), "de 10", false) : casilla("Tu nota", "—", "Sin nota", true)}
-        ${precio ? casilla("Precio", esc(precio.replace("≈ ", "")), v.precio_url ? "aprox. en tiendas" : "la botella", false)
-          : casilla("Precio", "—", "Sin precio", true)}
+        ${v.mi_nota != null ? casilla(tr("Tu nota"), cifra(v.mi_nota), tr("de 10"), false) : casilla(tr("Tu nota"), "—", tr("Sin nota"), true)}
+        ${precio ? casilla(tr("Precio"), esc(precio.replace("≈ ", "")), tr(v.precio_url ? "aprox. en tiendas" : "la botella"), false)
+          : casilla(tr("Precio"), "—", tr("Sin precio"), true)}
       </div>
       <div class="nota-col" data-ficha>${miNotaHtml(v.mi_nota)}</div>
     </li>`;
@@ -366,7 +370,7 @@ function filaProbado(v) {
 
 // Fila (o tarjeta) de un vino por comprar: el precio en lugar de las botellas.
 function filaComprar(v) {
-  const meta = [v.bodega, v.denominacion, v.pais].filter(Boolean).join(" · ");
+  const meta = [v.bodega, v.denominacion, paisTxt(v.pais)].filter(Boolean).join(" · ");
   const metaCorta = [v.bodega, denominacionCorta(v.denominacion)].filter(Boolean).join(" · ");
   const precio = precioTexto(v);
   const puntos = puntuacionHtml(v.puntuacion) + mejorNotaHtml(v.puntuacion);
@@ -374,17 +378,17 @@ function filaComprar(v) {
     <li class="wine probado comprar" data-id="${v.id}">
       <div class="foto ${esc(v.tipo)}" data-ficha>${imagen(v)}</div>
       <div class="main" data-ficha>
-        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></p>
+        <p class="name">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></p>
         ${meta ? `<p class="meta larga">${esc(meta)}</p>` : ""}
         ${metaCorta ? `<p class="meta corta">${esc(metaCorta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${v.estado || puntos ? `<p class="eval">
-          ${v.estado ? `<span class="win ${esc(v.estado)}">${ESTADOS[v.estado]}${v.ventana ? `<span class="w-vent"> · ${esc(v.ventana)}</span>` : ""}</span>` : ""}
+          ${v.estado ? `<span class="win ${esc(v.estado)}">${ESTADOS[v.estado]}${v.ventana ? `<span class="w-vent"> · ${esc(ventanaTxt(v.ventana))}</span>` : ""}</span>` : ""}
           ${puntos}
         </p>` : ""}
       </div>
       <div class="marcador">
-        ${precio ? casilla("Precio", esc(precio), urlWeb(v.precio_url) ? "en la tienda" : "la botella", false) : casilla("Precio", "—", "Sin precio", true)}
+        ${precio ? casilla(tr("Precio"), esc(precio), tr(urlWeb(v.precio_url) ? "en la tienda" : "la botella"), false) : casilla(tr("Precio"), "—", tr("Sin precio"), true)}
         ${casillaGuias(leerPuntuacion(v.puntuacion).guias)}
       </div>
       <div class="nota-col precio-col" data-ficha><b${precio ? "" : ' class="vacia"'}>${precio ? esc(precio) : "—"}</b></div>
@@ -396,14 +400,14 @@ function consumoHtml(c, conNombre = false) {
   const detalle = [c.ocasion, c.comentario].filter(Boolean).join(" · ");
   return `<li><button type="button" class="consumo" data-consumo="${c.id}">
     <span class="cuando">${esc(fechaTexto(c.fecha))}</span>
-    <span class="que">${conNombre ? `<b>${esc(c.nombre)}${c.anada ? ` ${c.anada}` : ""}</b>` : ""}${detalle ? `<span>${esc(detalle)}</span>` : conNombre ? "" : `<span class="vacio-txt">Sin anotar</span>`}</span>
+    <span class="que">${conNombre ? `<b>${esc(c.nombre)}${c.anada ? ` ${c.anada}` : ""}</b>` : ""}${detalle ? `<span>${esc(detalle)}</span>` : conNombre ? "" : `<span class="vacio-txt">${tr("Sin anotar")}</span>`}</span>
     ${c.nota != null ? `<span class="nota">${cifra(c.nota)}</span>` : ""}
   </button></li>`;
 }
 function diarioHtml(v) {
   const abiertas = consumos.filter((c) => c.vino_id === v.id);
   if (!abiertas.length) return "";
-  return `<div class="ficha-bloque"><h3>Botellas abiertas</h3><ul class="diario">${abiertas.map((c) => consumoHtml(c)).join("")}</ul></div>`;
+  return `<div class="ficha-bloque"><h3>${tr("Botellas abiertas")}</h3><ul class="diario">${abiertas.map((c) => consumoHtml(c)).join("")}</ul></div>`;
 }
 
 // Ficha del vino: panel que sube desde abajo en el móvil y entra por la
@@ -411,8 +415,8 @@ function diarioHtml(v) {
 function pintarFicha() {
   const v = vinos.find((x) => x.id === fichaId);
   if (!v) { if ($("#ficha").open) $("#ficha").close(); return; }
-  const meta = [v.bodega, v.denominacion, v.pais].filter(Boolean).join(" · ");
-  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + v.ventana : ""}` : v.ventana;
+  const meta = [v.bodega, v.denominacion, paisTxt(v.pais)].filter(Boolean).join(" · ");
+  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + ventanaTxt(v.ventana) : ""}` : ventanaTxt(v.ventana);
   const puntos = puntuacionHtml(v.puntuacion);
   if (esProbado(v)) return pintarFichaProbado(v, meta, puntos);
   if (listaDe(v) === "comprar") return pintarFichaComprar(v, meta, puntos);
@@ -420,30 +424,30 @@ function pintarFicha() {
   ponerFicha(`
     <div class="ficha-cuerpo">
       <span class="asa" aria-hidden="true"></span>
-      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="Cerrar"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="${tr("Cerrar")}"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
       <div class="foto ficha-foto ${esc(v.tipo)}">${imagen(v)}</div>
       <div class="ficha-texto">
-        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></h2>
+        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></h2>
         ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${v.ubicacion ? `<p class="meta donde ubic"><svg aria-hidden="true"><use href="#i-pin"/></svg><span>${esc(v.ubicacion)}</span></p>` : ""}
-        ${precio ? `<p class="meta">${esc(precio)} la botella${urlWeb(v.precio_url) ? ` · <a href="${esc(v.precio_url)}" target="_blank" rel="noopener">ver tienda</a>` : ""}</p>` : ""}
+        ${precio ? `<p class="meta">${esc(precio)} ${tr("la botella")}${urlWeb(v.precio_url) ? ` · <a href="${esc(v.precio_url)}" target="_blank" rel="noopener">${tr("ver tienda")}</a>` : ""}</p>` : ""}
         ${ventana || puntos ? `<p class="eval">${ventana ? `<span class="win ${esc(v.estado ?? "")}">${esc(ventana)}</span>` : ""}${puntos}</p>` : ""}
         ${lineaHtml(v)}
         ${diarioHtml(v)}
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>Nota de cata</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>Notas</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
         <div class="stock">
-          <button class="step" type="button" data-delta="-1" aria-label="Quitar una botella" ${v.botellas === 0 ? "disabled" : ""}>−</button>
-          <span class="n" aria-label="${v.botellas} ${v.botellas === 1 ? "botella" : "botellas"}">${v.botellas}</span>
-          <button class="step" type="button" data-delta="1" aria-label="Añadir una botella">+</button>
+          <button class="step" type="button" data-delta="-1" aria-label="${tr("Quitar una botella")}" ${v.botellas === 0 ? "disabled" : ""}>−</button>
+          <span class="n" aria-label="${botellasTexto(v.botellas)}">${v.botellas}</span>
+          <button class="step" type="button" data-delta="1" aria-label="${tr("Añadir una botella")}">+</button>
         </div>
         <span class="sp"></span>
-        <button class="btn ghost editar" type="button" data-editar><svg aria-hidden="true"><use href="#i-editar"/></svg>Editar</button>
-        <button class="btn primary abrir" type="button" data-abrir ${v.botellas === 0 ? "disabled" : ""}><svg aria-hidden="true"><use href="#i-copa"/></svg>Abrir una</button>
+        <button class="btn ghost editar" type="button" data-editar><svg aria-hidden="true"><use href="#i-editar"/></svg>${tr("Editar")}</button>
+        <button class="btn primary abrir" type="button" data-abrir ${v.botellas === 0 ? "disabled" : ""}><svg aria-hidden="true"><use href="#i-copa"/></svg>${tr("Abrir una")}</button>
       </div>
     </div>`);
 }
@@ -454,63 +458,63 @@ function pintarFichaProbado(v, meta, puntos) {
   ponerFicha(`
     <div class="ficha-cuerpo">
       <span class="asa" aria-hidden="true"></span>
-      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="Cerrar"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="${tr("Cerrar")}"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
       <div class="foto ficha-foto ${esc(v.tipo)}">${imagen(v)}</div>
       <div class="ficha-texto">
-        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></h2>
+        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></h2>
         ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${puntos ? `<p class="eval">${puntos}</p>` : ""}
         <div class="ficha-probado">
           ${miNotaHtml(v.mi_nota)}
           <div>
-            <p class="donde">${v.lugar ? esc(v.lugar) : "Sin lugar"}</p>
+            <p class="donde">${v.lugar ? esc(v.lugar) : tr("Sin lugar")}</p>
             ${fecha ? `<p class="meta">${esc(fecha)}</p>` : ""}
-            ${precio ? `<p class="meta">${esc(precio)} la botella${v.precio_url && /^https?:\/\//.test(v.precio_url)
-              ? ` · <a href="${esc(v.precio_url)}" target="_blank" rel="noopener">ver tienda</a>` : ""}</p>` : ""}
+            ${precio ? `<p class="meta">${esc(precio)} ${tr("la botella")}${v.precio_url && /^https?:\/\//.test(v.precio_url)
+              ? ` · <a href="${esc(v.precio_url)}" target="_blank" rel="noopener">${tr("ver tienda")}</a>` : ""}</p>` : ""}
           </div>
         </div>
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>Nota de cata</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>Notas</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
-        <button class="btn ghost icono editar" type="button" data-editar aria-label="Editar" title="Editar"><svg aria-hidden="true"><use href="#i-editar"/></svg></button>
+        <button class="btn ghost icono editar" type="button" data-editar aria-label="${tr("Editar")}" title="${tr("Editar")}"><svg aria-hidden="true"><use href="#i-editar"/></svg></button>
         <span class="sp"></span>
-        <button class="btn ghost pasar" type="button" data-querer><svg aria-hidden="true"><use href="#i-bolsa"/></svg>Lo quiero</button>
-        <button class="btn primary pasar" type="button" data-pasar><svg aria-hidden="true"><use href="#i-bodega"/></svg>A la bodega</button>
+        <button class="btn ghost pasar" type="button" data-querer><svg aria-hidden="true"><use href="#i-bolsa"/></svg>${tr("Lo quiero")}</button>
+        <button class="btn primary pasar" type="button" data-pasar><svg aria-hidden="true"><use href="#i-bodega"/></svg>${tr("A la bodega")}</button>
       </div>
     </div>`);
 }
 
 function pintarFichaComprar(v, meta, puntos) {
   const precio = precioTexto(v);
-  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + v.ventana : ""}` : v.ventana;
+  const ventana = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + ventanaTxt(v.ventana) : ""}` : ventanaTxt(v.ventana);
   ponerFicha(`
     <div class="ficha-cuerpo">
       <span class="asa" aria-hidden="true"></span>
-      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="Cerrar"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+      <button class="btn ghost icono cerrar" type="button" data-cerrar aria-label="${tr("Cerrar")}"><svg aria-hidden="true"><use href="#i-cerrar"/></svg></button>
       <div class="foto ficha-foto ${esc(v.tipo)}">${imagen(v)}</div>
       <div class="ficha-texto">
-        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></h2>
+        <h2 class="ficha-nombre">${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></h2>
         ${meta ? `<p class="meta">${esc(meta)}</p>` : ""}
-        ${v.uvas ? `<p class="meta uvas">${esc(v.uvas)}</p>` : ""}
+        ${v.uvas ? `<p class="meta uvas">${esc(uvasTxt(v.uvas))}</p>` : ""}
         ${ventana || puntos ? `<p class="eval">${ventana ? `<span class="win ${esc(v.estado ?? "")}">${esc(ventana)}</span>` : ""}${puntos}</p>` : ""}
         <div class="ficha-probado ficha-compra">
           <span class="precio-grande${precio ? "" : " vacia"}">${precio ? esc(precio) : "—"}</span>
           <div>
-            <p class="donde">${precio ? "la botella" : "Sin precio"}</p>
-            ${urlWeb(v.precio_url) ? `<p class="meta"><a href="${esc(v.precio_url)}" target="_blank" rel="noopener">Ver en la tienda</a></p>` : ""}
+            <p class="donde">${tr(precio ? "la botella" : "Sin precio")}</p>
+            ${urlWeb(v.precio_url) ? `<p class="meta"><a href="${esc(v.precio_url)}" target="_blank" rel="noopener">${tr("Ver en la tienda")}</a></p>` : ""}
           </div>
         </div>
         ${notasHtml(v)}
-        ${v.cata ? `<div class="ficha-bloque"><h3>Nota de cata</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
-        ${v.notas ? `<div class="ficha-bloque"><h3>Notas</h3><p>${esc(v.notas)}</p></div>` : ""}
+        ${v.cata ? `<div class="ficha-bloque"><h3>${tr("Nota de cata")}</h3><p class="cata">${esc(v.cata)}</p></div>` : ""}
+        ${v.notas ? `<div class="ficha-bloque"><h3>${tr("Notas")}</h3><p>${esc(v.notas)}</p></div>` : ""}
       </div>
       <div class="ficha-acciones">
-        <button class="btn ghost editar" type="button" data-editar><svg aria-hidden="true"><use href="#i-editar"/></svg>Editar</button>
+        <button class="btn ghost editar" type="button" data-editar><svg aria-hidden="true"><use href="#i-editar"/></svg>${tr("Editar")}</button>
         <span class="sp"></span>
-        <button class="btn primary pasar" type="button" data-comprado><svg aria-hidden="true"><use href="#i-bodega"/></svg>Ya lo compré</button>
+        <button class="btn primary pasar" type="button" data-comprado><svg aria-hidden="true"><use href="#i-bodega"/></svg>${tr("Ya lo compré")}</button>
       </div>
     </div>`);
 }
@@ -521,11 +525,11 @@ function notasHtml(v) {
   const puede = store.puntuaciones && !soloVer();
   if (!fuentes.length && !puede) return "";
   const buscando = buscandoNotas.has(v.id);
-  return `<div class="ficha-bloque notas-fuentes"><h3>Puntuaciones</h3>
+  return `<div class="ficha-bloque notas-fuentes"><h3>${tr("Puntuaciones")}</h3>
     ${fuentes.length ? `<p class="meta">${fuentes.map((f) =>
       `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.fuente)} ${esc(f.nota)}</a>`).join(" · ")}</p>` : ""}
     ${puede ? `<button class="btn ghost" type="button" data-puntuaciones ${buscando ? "disabled" : ""}>${
-      buscando ? "Buscando en la web…" : "Buscar puntuaciones y precio en la web"}</button>` : ""}
+      tr(buscando ? "Buscando en la web…" : "Buscar puntuaciones y precio en la web")}</button>` : ""}
   </div>`;
 }
 
@@ -537,10 +541,10 @@ async function buscarPuntuaciones(id) {
   try {
     const { vino, encontradas, precio } = await store.puntuaciones.buscar(id);
     vinos = vinos.map((x) => (x.id === vino.id ? vino : x));
-    toast((encontradas ? `${vino.nombre}: ${encontradas} ${encontradas === 1 ? "puntuación" : "puntuaciones"} encontradas`
-      : `${vino.nombre}: no hay puntuaciones publicadas de esta añada`) + (precio ? ` · botella ≈ ${precio} €` : ""));
+    toast((encontradas ? tr(encontradas === 1 ? "{nombre}: 1 puntuación encontrada" : "{nombre}: {n} puntuaciones encontradas", { nombre: vino.nombre, n: encontradas })
+      : tr("{nombre}: no hay puntuaciones publicadas de esta añada", { nombre: vino.nombre })) + (precio ? tr(" · botella ≈ {precio} €", { precio }) : ""));
   } catch (err) {
-    toast("No se pudieron buscar las puntuaciones: " + (err.message || err));
+    toast(tr("No se pudieron buscar las puntuaciones: ") + (err.message || err));
   } finally {
     buscandoNotas.delete(id);
     render();
@@ -580,7 +584,7 @@ function render() {
   const enStock = actuales.filter((v) => v.botellas > 0);
   // En la bodega se cuentan botellas; en las otras listas, vinos.
   const botellas = (lista) => (esBodega ? lista.reduce((s, v) => s + v.botellas, 0) : lista.length);
-  const porTipo = TIPOS.map(([t, nombre]) => [t, nombre, botellas(actuales.filter((v) => v.tipo === t))]).filter(([, , n]) => n);
+  const porTipo = tipos().map(([t, nombre]) => [t, nombre, botellas(actuales.filter((v) => v.tipo === t))]).filter(([, , n]) => n);
   const pronto = !esBodega ? 0 : enStock.filter((v) => v.estado === "ya" || v.estado === "urg").length;
   const total = botellas(actuales);
   const notas = actuales.filter((v) => v.mi_nota != null).map((v) => Number(v.mi_nota));
@@ -591,36 +595,36 @@ function render() {
   const valor = enStock.reduce((s, v) => s + (Number(v.precio) || 0) * v.botellas, 0);
   const sinPrecio = enStock.filter((v) => v.precio == null).length;
   const resumenBotellas = probados
-    ? `${total === 1 ? "vino probado" : "vinos probados"}${media != null ? ` · nota media ${cifra(Math.round(media * 10) / 10)}` : ""}`
-    : comprar ? `${total === 1 ? "vino por comprar" : "vinos por comprar"}${coste ? ` · ${euros(coste)} en total` : ""}`
-    : `${total === 1 ? "botella" : "botellas"} · ${enStock.length} ${enStock.length === 1 ? "vino" : "vinos"}`;
+    ? `${tr(total === 1 ? "vino probado" : "vinos probados")}${media != null ? tr(" · nota media {n}", { n: cifra(Math.round(media * 10) / 10) }) : ""}`
+    : comprar ? `${tr(total === 1 ? "vino por comprar" : "vinos por comprar")}${coste ? tr(" · {euros} en total", { euros: euros(coste) }) : ""}`
+    : `${tr(total === 1 ? "botella" : "botellas")} · ${enStock.length} ${tr(enStock.length === 1 ? "vino" : "vinos")}`;
   // En el resumen plegado del móvil hay menos sitio.
-  const resumenCorto = probados ? `${total === 1 ? "probado" : "probados"}${media != null ? ` · media ${cifra(Math.round(media * 10) / 10)}` : ""}`
-    : comprar ? `por comprar${coste ? ` · ${euros(coste)}` : ""}` : resumenBotellas;
+  const resumenCorto = probados ? `${tr(total === 1 ? "probado" : "probados")}${media != null ? tr(" · media {n}", { n: cifra(Math.round(media * 10) / 10) }) : ""}`
+    : comprar ? `${tr("por comprar")}${coste ? ` · ${euros(coste)}` : ""}` : resumenBotellas;
   for (const b of document.querySelectorAll("#pestanas [data-pestana]")) {
     b.querySelector(".num").textContent = vinos.filter((v) => listaDe(v) === b.dataset.pestana).length || "";
   }
   $("#resumen").classList.toggle("abierto", resumenAbierto);
   $("#resumen").innerHTML = actuales.length ? `
-    <button type="button" class="plegar" aria-expanded="${resumenAbierto}" aria-label="${resumenAbierto ? "Plegar" : "Desplegar"} el resumen">
+    <button type="button" class="plegar" aria-expanded="${resumenAbierto}" aria-label="${tr(resumenAbierto ? "Plegar el resumen" : "Desplegar el resumen")}">
       <span class="total">${total}<small>${resumenCorto}</small></span>
       <span class="mini" aria-hidden="true">${porTipo.map(([t, , n]) => `<span><span class="dot ${t}"></span>${n}</span>`).join("")}</span>
       <svg class="flecha" aria-hidden="true"><use href="#i-flecha"/></svg>
     </button>
     <p class="total">${total}<small>${resumenBotellas}</small></p>
-    ${total ? `<div class="compo" role="img" aria-label="${porTipo.map(([t, nombre, n]) => `${n} ${n === 1 ? t : nombre.toLowerCase()}`).join(", ")}">
-      ${porTipo.map(([t, nombre, n]) => `<span class="${t}${filtro === t ? " activo" : ""}" style="flex:${n}" data-tipo="${t}" title="Ver ${nombre.toLowerCase()}"></span>`).join("")}</div>` : ""}
+    ${total ? `<div class="compo" role="img" aria-label="${porTipo.map(([t, nombre, n]) => `${n} ${n === 1 ? tr(t) : minus(nombre)}`).join(", ")}">
+      ${porTipo.map(([t, nombre, n]) => `<span class="${t}${filtro === t ? " activo" : ""}" style="flex:${n}" data-tipo="${t}" title="${tr("Ver {tipo}", { tipo: minus(nombre) })}"></span>`).join("")}</div>` : ""}
     <ul class="tally${porTipo.some(([t]) => t === filtro) ? " filtrado" : ""}">${porTipo.map(([t, nombre, n]) =>
-      `<li><button type="button" class="${t}" data-tipo="${t}" aria-pressed="${filtro === t}" aria-label="Ver ${nombre.toLowerCase()}"><b>${n}</b><span><span class="dot ${t}"></span>${n === 1 ? t : nombre.toLowerCase()}</span></button></li>`).join("")}</ul>
-    ${esBodega && valor ? `<p class="valor"><b>${euros(valor)}</b> de valor aproximado${sinPrecio ? ` · ${sinPrecio} ${sinPrecio === 1 ? "vino" : "vinos"} sin precio` : ""}</p>` : ""}
+      `<li><button type="button" class="${t}" data-tipo="${t}" aria-pressed="${filtro === t}" aria-label="${tr("Ver {tipo}", { tipo: minus(nombre) })}"><b>${n}</b><span><span class="dot ${t}"></span>${n === 1 ? tr(t) : minus(nombre)}</span></button></li>`).join("")}</ul>
+    ${esBodega && valor ? `<p class="valor"><b>${euros(valor)}</b> ${tr("de valor aproximado")}${sinPrecio ? tr(sinPrecio === 1 ? " · 1 vino sin precio" : " · {n} vinos sin precio", { n: sinPrecio }) : ""}</p>` : ""}
     ${pronto ? `<button class="alerta" type="button" id="btn-pronto">
       <svg aria-hidden="true"><use href="#i-reloj"/></svg>
-      <span class="largo">${pronto === 1 ? "1 vino conviene beberlo" : `${pronto} vinos conviene beberlos`} antes de que acabe ${new Date().getFullYear() + 1}</span>
-      <span class="corto">${pronto} para beber pronto</span>
-      <span class="ir">Ver</span></button>` : ""}
+      <span class="largo">${tr(pronto === 1 ? "1 vino conviene beberlo antes de que acabe {ano}" : "{n} vinos conviene beberlos antes de que acabe {ano}", { n: pronto, ano: new Date().getFullYear() + 1 })}</span>
+      <span class="corto">${tr("{n} para beber pronto", { n: pronto })}</span>
+      <span class="ir">${tr("Ver")}</span></button>` : ""}
     ${esBodega ? `<div class="atajos">
-      ${enStock.length ? `<button class="atajo principal" type="button" data-atajo="sumiller"><svg aria-hidden="true"><use href="#i-chispa"/></svg>¿Qué abro hoy?</button>` : ""}
-      <button class="atajo" type="button" data-atajo="estadisticas"><svg aria-hidden="true"><use href="#i-grafico"/></svg>Estadísticas</button>
+      ${enStock.length ? `<button class="atajo principal" type="button" data-atajo="sumiller"><svg aria-hidden="true"><use href="#i-chispa"/></svg>${tr("¿Qué abro hoy?")}</button>` : ""}
+      <button class="atajo" type="button" data-atajo="estadisticas"><svg aria-hidden="true"><use href="#i-grafico"/></svg>${tr("Estadísticas")}</button>
     </div>` : ""}` : "";
 
   for (const c of document.querySelectorAll("#filtros .chip")) {
@@ -643,11 +647,11 @@ function render() {
   if (vistaAhora === "calendario") {
     html = calendarioHtml(visibles);
   } else if (orden === "tipo") {
-    html = TIPOS.map(([t, nombre]) => {
+    html = tipos().map(([t, nombre]) => {
       const grupo = visibles.filter((v) => v.tipo === t);
       if (!grupo.length) return "";
       const n = botellas(grupo);
-      return `<section class="grupo ${t}"><h2>${nombre} <span class="count">${n} ${esBodega ? "botellas" : n === 1 ? "vino" : "vinos"}</span></h2>
+      return `<section class="grupo ${t}"><h2>${nombre} <span class="count">${n} ${tr(esBodega ? "botellas" : n === 1 ? "vino" : "vinos")}</span></h2>
         <ol class="ledger">${grupo.map(filaVino).join("")}</ol></section>`;
     }).join("");
   } else {
@@ -678,26 +682,26 @@ function calendarioHtml(lista) {
   const sin = filas.filter((f) => !f.w).sort((a, b) => a.v.nombre.localeCompare(b.v.nombre));
   if (!filas.length) return "";
   const anos = Array.from({ length: total }, (_, i) => ini + i);
-  const nombre = (v) => `<div class="cal-nombre" data-ficha><b>${esc(v.nombre)}</b><span>${v.anada ?? "s/a"} · ×${v.botellas}</span></div>`;
+  const nombre = (v) => `<div class="cal-nombre" data-ficha><b>${esc(v.nombre)}</b><span>${v.anada ?? tr("s/a")} · ×${v.botellas}</span></div>`;
   const fila = ({ v, w }) => {
     const desde = w.desde ?? v.anada ?? ini;
     const hasta = w.hasta ?? fin;
     const pasada = hasta < ini;
     const estilo = pasada ? "left:0;width:10px" : `left:${pos(desde)};width:calc(${pos(hasta + 1)} - ${pos(desde)})`;
-    const cuando = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + v.ventana : ""}` : v.ventana;
+    const cuando = v.estado ? `${ESTADOS[v.estado]}${v.ventana ? " · " + ventanaTxt(v.ventana) : ""}` : ventanaTxt(v.ventana);
     return `<li class="wine cal-fila" data-id="${v.id}">
       ${nombre(v)}
       <div class="cal-pista" data-ficha style="--n:${total}" title="${esc(cuando ?? "")}">
         <span class="cal-barra ${esc(v.estado ?? "")}${w.hasta == null && !pasada ? " abierta" : ""}${desde < ini && !pasada ? " desde-antes" : ""}" style="${estilo}"></span>
         <span class="cal-hoy" style="left:${pos(hoy)}"></span>
-        ${pasada ? `<span class="cal-nota">acabó en ${hasta}</span>` : ""}
+        ${pasada ? `<span class="cal-nota">${tr("acabó en {ano}", { ano: hasta })}</span>` : ""}
       </div>
     </li>`;
   };
   return `<section class="grupo cal">
     <div class="cal-cab" aria-hidden="true"><span></span><div class="cal-anos">${anos.map((a) => `<span${a === ano ? ' class="este"' : ""}>${String(a).slice(2)}</span>`).join("")}</div></div>
     <ol class="ledger">${con.map(fila).join("")}</ol>
-    ${sin.length ? `<h2 class="cal-sin">Sin ventana <span class="count">${sin.length} ${sin.length === 1 ? "vino" : "vinos"}</span></h2>
+    ${sin.length ? `<h2 class="cal-sin">${tr("Sin ventana")} <span class="count">${sin.length} ${tr(sin.length === 1 ? "vino" : "vinos")}</span></h2>
       <ol class="ledger">${sin.map(({ v }) => `<li class="wine cal-fila sin" data-id="${v.id}">${nombre(v)}</li>`).join("")}</ol>` : ""}
   </section>`;
 }
@@ -707,15 +711,16 @@ function calendarioHtml(lista) {
 // según lo que se va a comer.
 function recomendarLocal(pregunta) {
   const t = plano(pregunta);
-  const tipo = /carne|cordero|asado|brasa|chulet|caza|guiso|queso/.test(t) ? "tinto"
-    : /pescad|marisc|sushi|ensalada|arroz|liger/.test(t) ? "blanco"
-    : /aperitiv|celebr|brind|fiesta|cumple/.test(t) ? "espumoso" : null;
+  // Palabras en español y en alemán (sin acentos ni diéresis).
+  const tipo = /carne|cordero|asado|brasa|chulet|caza|guiso|queso|fleisch|lamm|grill|brat|wild|kase|steak|gulasch|rind/.test(t) ? "tinto"
+    : /pescad|marisc|sushi|ensalada|arroz|liger|fisch|meeres|salat|leicht|spargel|risotto/.test(t) ? "blanco"
+    : /aperitiv|celebr|brind|fiesta|cumple|feier|fest|geburtstag|anstoss|freunde/.test(t) ? "espumoso" : null;
   const candidatos = vinos.filter((v) => listaDe(v) === "bodega" && v.botellas > 0 && v.estado !== "guardar")
     .sort((a, b) => (b.tipo === tipo) - (a.tipo === tipo) || (URGENCIA[a.estado] ?? 2) - (URGENCIA[b.estado] ?? 2));
-  const motivos = { urg: "Su ventana ya ha pasado: mejor abrirlo cuanto antes.", ya: "Conviene beberlo pronto.", punto: "Está en su punto." };
+  const motivos = { urg: tr("Su ventana ya ha pasado: mejor abrirlo cuanto antes."), ya: tr("Conviene beberlo pronto."), punto: tr("Está en su punto.") };
   return {
-    comentario: "Modo demo: elegidos por urgencia, sin Claude.",
-    recomendaciones: candidatos.slice(0, 3).map((v) => ({ vino_id: v.id, motivo: motivos[v.estado] ?? "Listo para beber.", servicio: "" })),
+    comentario: tr("Modo demo: elegidos por urgencia, sin Claude."),
+    recomendaciones: candidatos.slice(0, 3).map((v) => ({ vino_id: v.id, motivo: motivos[v.estado] ?? tr("Listo para beber."), servicio: "" })),
   };
 }
 
@@ -730,7 +735,7 @@ async function proponer(e) {
   const res = $("#sumiller-res");
   const boton = $("#btn-proponer");
   boton.disabled = true;
-  res.innerHTML = `<p class="meta">${store.sumiller ? "Claude está mirando tu bodega… (unos segundos)" : "Pensando…"}</p>`;
+  res.innerHTML = `<p class="meta">${tr(store.sumiller ? "Claude está mirando tu bodega… (unos segundos)" : "Pensando…")}</p>`;
   try {
     const { comentario, recomendaciones } = store.sumiller ? await store.sumiller.recomendar(pregunta) : recomendarLocal(pregunta);
     const filas = recomendaciones.map((r) => ({ r, v: vinos.find((x) => x.id === r.vino_id) })).filter((f) => f.v);
@@ -739,13 +744,13 @@ async function proponer(e) {
           <span class="foto ${esc(v.tipo)}">${imagen(v)}</span>
           <span class="rec-txt">
             <span class="rec-num">${i + 1}</span>
-            <b>${esc(v.nombre)}<span class="anada">${v.anada ?? "s/a"}</span></b>
+            <b>${esc(v.nombre)}<span class="anada">${v.anada ?? tr("s/a")}</span></b>
             <span class="motivo">${esc(r.motivo)}</span>
             ${r.servicio ? `<span class="servicio">${esc(r.servicio)}</span>` : ""}
           </span>
-        </button></li>`).join("")}</ol>` : `<p class="meta">No he encontrado nada que proponer.</p>`);
+        </button></li>`).join("")}</ol>` : `<p class="meta">${tr("No he encontrado nada que proponer.")}</p>`);
   } catch (err) {
-    res.innerHTML = `<p class="meta">No se pudo proponer: ${esc(err.message || err)}</p>`;
+    res.innerHTML = `<p class="meta">${tr("No se pudo proponer: ")}${esc(err.message || err)}</p>`;
   } finally {
     boton.disabled = false;
   }
@@ -769,12 +774,12 @@ function uvasDe(v) {
 
 // Barras horizontales: una por categoría, con su cifra a la derecha.
 function barrasHtml(pares, { max = 8, clase = () => "", unidad = ["botella", "botellas"], otros = true } = {}) {
-  if (!pares.length) return `<p class="meta">Sin datos todavía.</p>`;
+  if (!pares.length) return `<p class="meta">${tr("Sin datos todavía.")}</p>`;
   const vistas = pares.slice(0, max);
   const resto = pares.slice(max).reduce((s, [, n]) => s + n, 0);
-  if (resto && otros) vistas.push([`Otros (${pares.length - max})`, resto]);
+  if (resto && otros) vistas.push([tr("Otros ({n})", { n: pares.length - max }), resto]);
   const tope = Math.max(...vistas.map(([, n]) => n));
-  return `<ul class="barras">${vistas.map(([k, n]) => `<li title="${esc(k)}: ${n} ${n === 1 ? unidad[0] : unidad[1]}">
+  return `<ul class="barras">${vistas.map(([k, n]) => `<li title="${esc(k)}: ${n} ${tr(n === 1 ? unidad[0] : unidad[1])}">
     <span class="lbl">${esc(k)}</span>
     <span class="pista"><span class="barra ${clase(k)}" style="width:${((n / tope) * 100).toFixed(1)}%"></span></span>
     <b>${n}</b></li>`).join("")}</ul>`;
@@ -783,7 +788,7 @@ function barrasHtml(pares, { max = 8, clase = () => "", unidad = ["botella", "bo
 // Columnas: una por año o por mes, con la cifra encima.
 function columnasHtml(pares, unidad = ["botella", "botellas"]) {
   const tope = Math.max(1, ...pares.map(([, n]) => n));
-  return `<div class="columnas" style="--n:${pares.length}">${pares.map(([k, n, titulo]) => `<div class="col" title="${esc(titulo ?? k)}: ${n} ${n === 1 ? unidad[0] : unidad[1]}">
+  return `<div class="columnas" style="--n:${pares.length}">${pares.map(([k, n, titulo]) => `<div class="col" title="${esc(titulo ?? k)}: ${n} ${tr(n === 1 ? unidad[0] : unidad[1])}">
     <b>${n || ""}</b><span class="barra${n ? "" : " cero"}" style="height:${n ? Math.max(4, (n / tope) * 100).toFixed(1) : 0}%"></span><span class="lbl">${esc(k)}</span></div>`).join("")}</div>`;
 }
 
@@ -797,7 +802,7 @@ function pintarEstadisticas() {
   const media = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null;
   const dato = (valorTxt, etiqueta) => `<div class="dato"><b>${valorTxt}</b><span>${etiqueta}</span></div>`;
   const peso = (v) => v.botellas;
-  const nombreTipo = Object.fromEntries(TIPOS);
+  const nombreTipo = Object.fromEntries(tipos());
   const porTipo = sumarPor(bodega, (v) => v.tipo, peso);
   // Añadas: una columna por año entre la más vieja y la más joven (con
   // huecos a cero) si caben; si no, solo los años que hay.
@@ -810,31 +815,31 @@ function pintarEstadisticas() {
   const meses = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(ano, new Date().getMonth() - 11 + i, 1);
     const clave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    return [d.toLocaleDateString("es-ES", { month: "short" }).replace(".", ""), consumos.filter((c) => String(c.fecha).startsWith(clave)).length,
-      d.toLocaleDateString("es-ES", { month: "long", year: "numeric" })];
+    return [d.toLocaleDateString(locale(), { month: "short" }).replace(".", ""), consumos.filter((c) => String(c.fecha).startsWith(clave)).length,
+      d.toLocaleDateString(locale(), { month: "long", year: "numeric" })];
   });
   const bloque = (titulo, cuerpo, nota = "") => `<section class="est-bloque"><h3>${titulo}</h3>${cuerpo}${nota ? `<p class="meta">${nota}</p>` : ""}</section>`;
   $("#estadisticas").innerHTML = `
     <div class="datos">
-      ${dato(nBotellas, nBotellas === 1 ? "botella" : "botellas")}
-      ${dato(bodega.length, bodega.length === 1 ? "vino" : "vinos")}
-      ${valor ? dato(euros(valor), "valor aproximado") : ""}
-      ${dato(esteAno.length, `${esteAno.length === 1 ? "abierta" : "abiertas"} en ${ano}`)}
-      ${media != null ? dato(cifra(Math.round(media * 10) / 10), "nota media de lo abierto") : ""}
+      ${dato(nBotellas, tr(nBotellas === 1 ? "botella" : "botellas"))}
+      ${dato(bodega.length, tr(bodega.length === 1 ? "vino" : "vinos"))}
+      ${valor ? dato(euros(valor), tr("valor aproximado")) : ""}
+      ${dato(esteAno.length, tr(esteAno.length === 1 ? "abierta en {ano}" : "abiertas en {ano}", { ano }))}
+      ${media != null ? dato(cifra(Math.round(media * 10) / 10), tr("nota media de lo abierto")) : ""}
     </div>
     <div class="est-rejilla">
-      ${bloque("Por tipo", barrasHtml(porTipo.map(([t, n]) => [nombreTipo[t] ?? t, n, t]), { clase: (k) => porTipo.find(([t]) => (nombreTipo[t] ?? t) === k)?.[0] ?? "" }))}
-      ${bloque("Cuándo beber", barrasHtml(Object.keys(ESTADOS).map((e) => [ESTADOS[e], bodega.filter((v) => v.estado === e).reduce((s, v) => s + v.botellas, 0)]).filter(([, n]) => n),
+      ${bloque(tr("Por tipo"), barrasHtml(porTipo.map(([t, n]) => [nombreTipo[t] ?? t, n, t]), { clase: (k) => porTipo.find(([t]) => (nombreTipo[t] ?? t) === k)?.[0] ?? "" }))}
+      ${bloque(tr("Cuándo beber"), barrasHtml(Object.keys(ESTADOS).map((e) => [ESTADOS[e], bodega.filter((v) => v.estado === e).reduce((s, v) => s + v.botellas, 0)]).filter(([, n]) => n),
         { clase: (k) => "e-" + Object.keys(ESTADOS).find((e) => ESTADOS[e] === k) }))}
-      ${bloque("Por país", barrasHtml(sumarPor(bodega, (v) => v.pais, peso), { max: 7 }))}
-      ${bloque("Por uva", barrasHtml(sumarPor(bodega, uvasDe, peso), { max: 8, otros: false }), "Las ocho uvas con más botellas. Un vino con varias uvas cuenta en cada una.")}
+      ${bloque(tr("Por país"), barrasHtml(sumarPor(bodega, (v) => paisTxt(v.pais), peso), { max: 7 }))}
+      ${bloque(tr("Por uva"), barrasHtml(sumarPor(bodega, uvasDe, peso), { max: 8, otros: false }), tr("Las ocho uvas con más botellas. Un vino con varias uvas cuenta en cada una."))}
     </div>
-    ${bloque("Por añada", seguidos.length ? columnasHtml(seguidos.map((a) => [`'${String(a).slice(2)}`, porAnada.get(a) ?? 0, String(a)])) : `<p class="meta">Sin datos todavía.</p>`,
-      sinAnada ? `Además, ${sinAnada} ${sinAnada === 1 ? "botella" : "botellas"} sin añada.` : "")}
-    ${bloque("Botellas abiertas, últimos 12 meses", consumos.length ? columnasHtml(meses, ["botella abierta", "botellas abiertas"])
-      : `<p class="meta">Todavía no has abierto ninguna botella desde la app. Cada vez que pulses «−» o «Abrir una» se apunta aquí.</p>`)}
-    ${consumos.length ? bloque("Diario", `<ul class="diario">${consumos.slice(0, 30).map((c) => consumoHtml(c, true)).join("")}</ul>`,
-      consumos.length > 30 ? `Se ven las 30 últimas de ${consumos.length}.` : "") : ""}`;
+    ${bloque(tr("Por añada"), seguidos.length ? columnasHtml(seguidos.map((a) => [`'${String(a).slice(2)}`, porAnada.get(a) ?? 0, String(a)])) : `<p class="meta">${tr("Sin datos todavía.")}</p>`,
+      sinAnada ? tr(sinAnada === 1 ? "Además, 1 botella sin añada." : "Además, {n} botellas sin añada.", { n: sinAnada }) : "")}
+    ${bloque(tr("Botellas abiertas, últimos 12 meses"), consumos.length ? columnasHtml(meses, ["botella abierta", "botellas abiertas"])
+      : `<p class="meta">${tr("Todavía no has abierto ninguna botella desde la app. Cada vez que pulses «−» o «Abrir una» se apunta aquí.")}</p>`)}
+    ${consumos.length ? bloque(tr("Diario"), `<ul class="diario">${consumos.slice(0, 30).map((c) => consumoHtml(c, true)).join("")}</ul>`,
+      consumos.length > 30 ? tr("Se ven las 30 últimas de {n}.", { n: consumos.length }) : "") : ""}`;
 }
 
 function abrirEstadisticas() {
@@ -873,15 +878,15 @@ const SIN_FILTRO = {
 };
 function sinResultadosHtml() {
   const texto = $("#buscar").value.trim();
-  const base = SIN_FILTRO[filtro] ?? "Ningún vino";
-  const titulo = texto ? `${base} con «${esc(texto)}»` : base;
-  const consejo = texto && filtro !== "todo" ? `Prueba con otra palabra o busca en ${pestana === "probados" ? "todos los probados" : pestana === "comprar" ? "toda la lista" : "toda la bodega"}.`
-    : texto ? "Prueba con otra palabra: el nombre, la bodega, la uva o el país." : "Elige otro filtro para ver el resto.";
+  const base = tr(SIN_FILTRO[filtro] ?? "Ningún vino");
+  const titulo = texto ? tr("{base} con «{texto}»", { base, texto: esc(texto) }) : base;
+  const consejo = texto && filtro !== "todo" ? tr("Prueba con otra palabra o busca en {donde}.", { donde: tr(pestana === "probados" ? "todos los probados" : pestana === "comprar" ? "toda la lista" : "toda la bodega") })
+    : tr(texto ? "Prueba con otra palabra: el nombre, la bodega, la uva o el país." : "Elige otro filtro para ver el resto.");
   return `<div class="sin-resultados">
     <span class="ico" aria-hidden="true"><svg><use href="#i-buscar"/></svg></span>
     <h3>${titulo}</h3>
     <p>${consejo}</p>
-    <button class="btn primary" type="button" data-quitar-filtros>Quitar filtros</button>
+    <button class="btn primary" type="button" data-quitar-filtros>${tr("Quitar filtros")}</button>
   </div>`;
 }
 
@@ -919,20 +924,20 @@ async function igualarFoto(v, progreso) {
 
 async function igualarTodas() {
   const pendientes = vinos.filter((v) => v.imagen_url && !estaNormalizada(v.imagen_url));
-  if (!pendientes.length) return toast("Todas las fotos están igualadas");
+  if (!pendientes.length) return toast(tr("Todas las fotos están igualadas"));
   const fallos = [];
   for (const [i, v] of pendientes.entries()) {
-    const paso = `Igualando fotos… ${i + 1} de ${pendientes.length}`;
+    const paso = tr("Igualando fotos… {i} de {n}", { i: i + 1, n: pendientes.length });
     toast(paso, true);
-    const error = await igualarFoto(v, (msg) => toast(`${paso} · ${msg}`, true));
+    const error = await igualarFoto(v, (msg) => toast(`${paso} · ${trProgreso(msg)}`, true));
     if (error) fallos.push(`${v.nombre}: ${error}`);
     if (fallos.length === 3 && i === 2) {
-      toast("No se pudieron igualar las fotos");
-      return avisar("No se pudieron igualar las fotos. Error: " + error);
+      toast(tr("No se pudieron igualar las fotos"));
+      return avisar(tr("No se pudieron igualar las fotos. Error: ") + error);
     }
   }
-  toast(`${pendientes.length - fallos.length} fotos igualadas` + (fallos.length ? `, ${fallos.length} con error` : ""));
-  if (fallos.length) avisar(`Sin igualar (${fallos.length}): ` + fallos.join(" · "));
+  toast(tr("{n} fotos igualadas", { n: pendientes.length - fallos.length }) + (fallos.length ? tr(", {n} con error", { n: fallos.length }) : ""));
+  if (fallos.length) avisar(tr("Sin igualar ({n}): ", { n: fallos.length }) + fallos.join(" · "));
 }
 
 function ponerFoto(id, imagen_url) {
@@ -951,15 +956,15 @@ function botonesFoto(v) {
 async function quitarFondo() {
   const vino = editando;
   const estado = $("#fotos-estado");
-  estado.textContent = "Quitando el fondo… (la primera vez tarda en descargar la herramienta)";
+  estado.textContent = tr("Quitando el fondo… (la primera vez tarda en descargar la herramienta)");
   try {
-    const blob = await normalizar(vino.imagen_url, { progreso: (msg) => (estado.textContent = msg) });
+    const blob = await normalizar(vino.imagen_url, { progreso: (msg) => (estado.textContent = trProgreso(msg)) });
     const vista = URL.createObjectURL(blob);
     $("#foto-actual").innerHTML = `<img class="norm" src="${vista}" alt="">`;
-    estado.textContent = "¿Te gusta así?";
+    estado.textContent = tr("¿Te gusta así?");
     $("#candidatas").innerHTML = `<div class="decidir">
-      <button class="btn primary" type="button" data-si>Guardar así</button>
-      <button class="btn ghost" type="button" data-no>Dejar la original</button></div>`;
+      <button class="btn primary" type="button" data-si>${tr("Guardar así")}</button>
+      <button class="btn ghost" type="button" data-no>${tr("Dejar la original")}</button></div>`;
     $("#candidatas").onclick = async (e) => {
       if (e.target.closest("[data-no]")) {
         $("#candidatas").innerHTML = "";
@@ -968,30 +973,30 @@ async function quitarFondo() {
         return;
       }
       if (!e.target.closest("[data-si]")) return;
-      estado.textContent = "Guardando…";
+      estado.textContent = tr("Guardando…");
       try {
         pintarFotoActual(ponerFoto(vino.id, await store.fotos.subir(vino.id, blob)));
         $("#candidatas").innerHTML = "";
         botonesFoto(vinos.find((x) => x.id === vino.id));
         render();
-        estado.textContent = "Guardada. La original se conserva por si quieres volver a ella.";
-      } catch (err) { estado.textContent = "No se pudo guardar: " + err.message; }
+        estado.textContent = tr("Guardada. La original se conserva por si quieres volver a ella.");
+      } catch (err) { estado.textContent = tr("No se pudo guardar: ") + err.message; }
     };
   } catch (err) {
     pintarFotoActual(vino);
-    estado.textContent = "No se pudo quitar el fondo: " + err.message;
+    estado.textContent = tr("No se pudo quitar el fondo: ") + err.message;
   }
 }
 
 async function volverOriginal() {
   const vino = editando;
   const estado = $("#fotos-estado");
-  estado.textContent = "Recuperando la original…";
+  estado.textContent = tr("Recuperando la original…");
   try {
     pintarFotoActual(ponerFoto(vino.id, await store.fotos.original(vino.id)));
     botonesFoto(vinos.find((x) => x.id === vino.id));
     render();
-    estado.textContent = "Has vuelto a la foto original.";
+    estado.textContent = tr("Has vuelto a la foto original.");
   } catch (err) { estado.textContent = err.message; }
 }
 
@@ -999,10 +1004,10 @@ async function volverOriginal() {
 // original (primera versión) ya no la tienen: para esas se busca una foto nueva.
 async function recuperarOriginales() {
   const pendientes = vinos.filter((v) => estaNormalizada(v.imagen_url));
-  if (!pendientes.length) return toast("No hay fotos igualadas");
+  if (!pendientes.length) return toast(tr("No hay fotos igualadas"));
   const fallos = [];
   for (const [i, v] of pendientes.entries()) {
-    toast(`Recuperando fotos… ${i + 1} de ${pendientes.length}`, true);
+    toast(tr("Recuperando fotos… {i} de {n}", { i: i + 1, n: pendientes.length }), true);
     try {
       ponerFoto(v.id, await store.fotos.original(v.id));
     } catch {
@@ -1010,18 +1015,18 @@ async function recuperarOriginales() {
     }
     render();
   }
-  toast(`${pendientes.length - fallos.length} fotos recuperadas`);
-  if (fallos.length) avisar(`Sin recuperar (${fallos.length}): ` + fallos.join(" · "));
+  toast(tr("{n} fotos recuperadas", { n: pendientes.length - fallos.length }));
+  if (fallos.length) avisar(tr("Sin recuperar ({n}): ", { n: fallos.length }) + fallos.join(" · "));
 }
 
 async function buscarFotos() {
   const vino = editando;
   const estado = $("#fotos-estado");
-  estado.textContent = "Buscando…";
+  estado.textContent = tr("Buscando…");
   $("#candidatas").innerHTML = "";
   try {
     const candidatas = await store.fotos.buscar(vino.id);
-    estado.textContent = candidatas.length ? "Elige una:" : "No he encontrado fotos.";
+    estado.textContent = tr(candidatas.length ? "Elige una:" : "No he encontrado fotos.");
     $("#candidatas").innerHTML = candidatas.map((c, i) =>
       `<button class="candidata" type="button" data-i="${i}" title="${esc(c.titulo)}">
         <img src="${esc(c.miniatura)}" alt="${esc(c.titulo)}" loading="lazy" referrerpolicy="no-referrer">
@@ -1030,7 +1035,7 @@ async function buscarFotos() {
       const b = e.target.closest(".candidata");
       if (!b) return;
       const c = candidatas[Number(b.dataset.i)];
-      estado.textContent = "Guardando…";
+      estado.textContent = tr("Guardando…");
       try {
         // Si la original no se deja descargar, guardamos la miniatura.
         const url = await store.fotos.guardar(vino.id, c.url).catch(() => store.fotos.guardar(vino.id, c.miniatura));
@@ -1038,11 +1043,11 @@ async function buscarFotos() {
         $("#candidatas").innerHTML = "";
         render();
         botonesFoto(vinos.find((x) => x.id === vino.id));
-        estado.textContent = "Foto guardada.";
-      } catch (err) { estado.textContent = "No se pudo guardar: " + err.message; }
+        estado.textContent = tr("Foto guardada.");
+      } catch (err) { estado.textContent = tr("No se pudo guardar: ") + err.message; }
     };
   } catch (err) {
-    estado.textContent = "No se pudo buscar: " + err.message;
+    estado.textContent = tr("No se pudo buscar: ") + err.message;
   }
 }
 
@@ -1066,23 +1071,23 @@ function avisar(msg) {
 
 async function fotosQueFaltan() {
   const pendientes = vinos.filter((v) => !v.imagen_url);
-  if (!pendientes.length) return toast("Todos los vinos tienen foto");
+  if (!pendientes.length) return toast(tr("Todos los vinos tienen foto"));
   let hechas = 0;
   const fallos = [];
   for (const [i, v] of pendientes.entries()) {
-    const paso = `Buscando fotos… ${i + 1} de ${pendientes.length} · ${hechas} guardadas`;
+    const paso = tr("Buscando fotos… {i} de {n} · {h} guardadas", { i: i + 1, n: pendientes.length, h: hechas });
     toast(paso, true);
     const error = await fotoAutomatica(v.id);
     if (error) fallos.push(`${v.nombre}: ${error}`);
     else hechas++;
     // Si las tres primeras fallan, el problema es de configuración: parar y enseñarlo.
     if (!hechas && fallos.length === 3) {
-      toast("No se pudo buscar fotos");
-      return avisar("No se pudo buscar fotos. Error: " + error);
+      toast(tr("No se pudo buscar fotos"));
+      return avisar(tr("No se pudo buscar fotos. Error: ") + error);
     }
   }
-  toast(`${hechas} fotos nuevas` + (fallos.length ? `, ${fallos.length} sin encontrar` : ""));
-  if (fallos.length) avisar(`Sin foto (${fallos.length}): ` + fallos.join(" · "));
+  toast(tr("{n} fotos nuevas", { n: hechas }) + (fallos.length ? tr(", {n} sin encontrar", { n: fallos.length }) : ""));
+  if (fallos.length) avisar(tr("Sin foto ({n}): ", { n: fallos.length }) + fallos.join(" · "));
 }
 
 // ---- Edición ----
@@ -1121,7 +1126,7 @@ function ponerNota(n) {
 function pintarNota() {
   const r = $("#f-nota");
   const vacia = notaVacia();
-  $("#nota-valor").textContent = vacia ? "Sin nota" : cifra(r.value);
+  $("#nota-valor").textContent = vacia ? tr("Sin nota") : cifra(r.value);
   $("#btn-quitar-nota").hidden = vacia || r.disabled;
   r.closest(".campo-nota").classList.toggle("vacia", vacia);
   r.style.setProperty("--p", `${Number(r.value) * 10}%`);
@@ -1132,7 +1137,7 @@ function abrirDialogo(vino) {
   const lista = vino ? listaDe(vino) : pestana;
   const f = $("#form-vino");
   f.reset();
-  $("#dlg-titulo").textContent = vino ? "Editar vino" : lista === "probados" ? "Nuevo vino probado" : lista === "comprar" ? "Nuevo vino por comprar" : "Nuevo vino";
+  $("#dlg-titulo").textContent = tr(vino ? "Editar vino" : lista === "probados" ? "Nuevo vino probado" : lista === "comprar" ? "Nuevo vino por comprar" : "Nuevo vino");
   $("#btn-borrar").hidden = !vino;
   $("#lista-ubicaciones").innerHTML = [...new Set(vinos.map((x) => x.ubicacion).filter(Boolean))].sort()
     .map((u) => `<option value="${esc(u)}">`).join("");
@@ -1168,7 +1173,7 @@ function abrirDialogo(vino) {
 async function reducirFoto(file) {
   let bmp;
   try { bmp = await createImageBitmap(file); } catch {
-    throw new Error("Este navegador no puede abrir esa foto. Prueba con una en JPEG.");
+    throw new Error(tr("Este navegador no puede abrir esa foto. Prueba con una en JPEG."));
   }
   const escala = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
@@ -1183,7 +1188,7 @@ async function leerEtiqueta(file) {
   const estado = $("#etiqueta-estado");
   const boton = $("#btn-etiqueta");
   boton.disabled = true;
-  estado.textContent = "Claude está leyendo la etiqueta… (unos segundos)";
+  estado.textContent = tr("Claude está leyendo la etiqueta… (unos segundos)");
   try {
     const foto = await reducirFoto(file);
     // En los probados, la foto hecha se queda como foto del vino.
@@ -1209,12 +1214,12 @@ async function leerEtiqueta(file) {
     estadoPrevio = f.elements.estado.value;
     resumirSecciones();
     const repe = pestana === "bodega" && buscarDuplicado(leerFormulario());
-    const consejo = repe ? `Ya tienes este vino (${botellasTexto(repe.botellas)}). Al guardar podrás sumar botellas en vez de crear otro.`
-      : pestana === "probados" ? "Revisa los datos, pon tu nota y dónde lo has probado. Al guardar, la app busca sus puntuaciones y el precio en la web."
-      : "Revisa los datos antes de guardar. La cata, la ventana y cuándo beber son sugerencias de Claude. Al guardar, la app busca sus puntuaciones en la web.";
-    estado.textContent = consejo + (aviso ? " Ojo: " + aviso : "");
+    const consejo = repe ? tr("Ya tienes este vino ({botellas}). Al guardar podrás sumar botellas en vez de crear otro.", { botellas: botellasTexto(repe.botellas) })
+      : tr(pestana === "probados" ? "Revisa los datos, pon tu nota y dónde lo has probado. Al guardar, la app busca sus puntuaciones y el precio en la web."
+        : "Revisa los datos antes de guardar. La cata, la ventana y cuándo beber son sugerencias de Claude. Al guardar, la app busca sus puntuaciones en la web.");
+    estado.textContent = consejo + (aviso ? tr(" Ojo: ") + aviso : "");
   } catch (err) {
-    estado.textContent = "No se pudo leer: " + (err.message || err);
+    estado.textContent = tr("No se pudo leer: ") + (err.message || err);
   } finally {
     boton.disabled = false;
   }
@@ -1233,7 +1238,7 @@ function leerFormulario() {
   return datos;
 }
 
-const botellasTexto = (n) => `${n} ${n === 1 ? "botella" : "botellas"}`;
+const botellasTexto = (n) => `${n} ${tr(n === 1 ? "botella" : "botellas")}`;
 
 // Vino de la bodega con el mismo nombre y añada (y la misma bodega, si los
 // dos la dicen) que el que se va a añadir.
@@ -1248,9 +1253,9 @@ function buscarDuplicado(datos) {
 // Pregunta qué hacer con un vino repetido: "sumar", "crear" o "cancelar".
 function preguntarDuplicado(existente, botellas) {
   const d = $("#dlg-duplicado");
-  $("#dup-texto").textContent = `«${existente.nombre}»${existente.anada ? " " + existente.anada : ""} ya está en tu bodega con ${botellasTexto(existente.botellas)}. `
-    + `¿Sumo ${botellasTexto(botellas)} a ese vino o creo otro aparte?`;
-  $("#dup-sumar").textContent = botellas === 1 ? "Sumar 1 botella" : `Sumar ${botellas} botellas`;
+  $("#dup-texto").textContent = tr("«{nombre}» ya está en tu bodega con {tiene}. ¿Sumo {sumar} a ese vino o creo otro aparte?", {
+    nombre: `${existente.nombre}${existente.anada ? " " + existente.anada : ""}`, tiene: botellasTexto(existente.botellas), sumar: botellasTexto(botellas) });
+  $("#dup-sumar").textContent = tr(botellas === 1 ? "Sumar 1 botella" : "Sumar {n} botellas", { n: botellas });
   d.returnValue = "cancelar";
   d.showModal();
   return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue || "cancelar"), { once: true }));
@@ -1271,7 +1276,7 @@ async function guardar(e) {
           vinos = vinos.map((x) => (x.id === v.id ? v : x));
           $("#dlg").close();
           render();
-          toast(`«${v.nombre}»: ahora tienes ${botellasTexto(v.botellas)}`);
+          toast(tr("«{nombre}»: ahora tienes {botellas}", { nombre: v.nombre, botellas: botellasTexto(v.botellas) }));
         } catch (err) { fallo(err); }
         return;
       }
@@ -1293,27 +1298,27 @@ async function guardar(e) {
       const foto = fotoNueva;
       if (store.fotos && foto) {
         store.fotos.propia(nuevo.id, foto).then((url) => { ponerFoto(nuevo.id, url); render(); })
-          .catch((e) => toast("No se pudo guardar tu foto: " + e.message));
-      } else if (store.fotos) fotoAutomatica(nuevo.id).then((e) => e && toast("Sin foto: " + e));
+          .catch((e) => toast(tr("No se pudo guardar tu foto: ") + e.message));
+      } else if (store.fotos) fotoAutomatica(nuevo.id).then((e) => e && toast(tr("Sin foto: ") + e));
       if (store.puntuaciones) buscarPuntuaciones(nuevo.id);
     }
     $("#dlg").close();
     render();
-    toast(editando ? "Guardado" : pestana === "probados" ? "Vino probado añadido" : pestana === "comprar" ? "Apuntado en tu lista de la compra" : "Vino añadido");
+    toast(tr(editando ? "Guardado" : pestana === "probados" ? "Vino probado añadido" : pestana === "comprar" ? "Apuntado en tu lista de la compra" : "Vino añadido"));
   } catch (err) { fallo(err); }
 }
 
 async function borrar() {
-  const pregunta = esProbado(editando ?? {}) ? `¿Borrar «${editando?.nombre}» de tus vinos probados?`
-    : listaDe(editando ?? {}) === "comprar" ? `¿Borrar «${editando?.nombre}» de tu lista de la compra?`
-    : `¿Borrar «${editando?.nombre}»? Si solo te lo has bebido, mejor deja las botellas a 0.`;
+  const pregunta = tr(esProbado(editando ?? {}) ? "¿Borrar «{nombre}» de tus vinos probados?"
+    : listaDe(editando ?? {}) === "comprar" ? "¿Borrar «{nombre}» de tu lista de la compra?"
+    : "¿Borrar «{nombre}»? Si solo te lo has bebido, mejor deja las botellas a 0.", { nombre: editando?.nombre });
   if (!editando || !confirm(pregunta)) return;
   try {
     await store.borrar(editando.id);
     vinos = vinos.filter((v) => v.id !== editando.id);
     $("#dlg").close();
     render();
-    toast("Vino borrado");
+    toast(tr("Vino borrado"));
   } catch (err) { fallo(err); }
 }
 
@@ -1353,16 +1358,16 @@ async function abrirBotella(id) {
       render();
     } catch (err) { console.warn("No se pudo apuntar en el diario", err); }
   }
-  toast(v.botellas ? `Salud. ${v.botellas === 1 ? "Queda 1 botella" : `Quedan ${v.botellas} botellas`}` : "Salud. Era la última botella", false, [
-    c && { texto: "Anotar", hacer: () => abrirConsumo(c) },
-    { texto: "Deshacer", hacer: async () => {
+  toast(tr(v.botellas ? (v.botellas === 1 ? "Salud. Queda 1 botella" : "Salud. Quedan {n} botellas") : "Salud. Era la última botella", { n: v.botellas }), false, [
+    c && { texto: tr("Anotar"), hacer: () => abrirConsumo(c) },
+    { texto: tr("Deshacer"), hacer: async () => {
       if (!(await cambiarBotellas(id, 1))) return;
       if (c) {
         try { await store.consumos.borrar(c.id); } catch (err) { console.warn(err); }
         consumos = consumos.filter((x) => x.id !== c.id);
         render();
       }
-      toast("Deshecho: la botella vuelve a la bodega");
+      toast(tr("Deshecho: la botella vuelve a la bodega"));
     } },
   ]);
 }
@@ -1394,30 +1399,30 @@ async function guardarConsumo(e) {
       .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
     $("#dlg-consumo").close();
     render();
-    toast("Anotado en el diario");
+    toast(tr("Anotado en el diario"));
   } catch (err) { fallo(err); }
 }
 
 async function borrarConsumo() {
   const c = consumoEditando;
-  if (!c || !confirm("¿Quitar esta botella del diario? El número de botellas no cambia.")) return;
+  if (!c || !confirm(tr("¿Quitar esta botella del diario? El número de botellas no cambia."))) return;
   try {
     await store.consumos.borrar(c.id);
     consumos = consumos.filter((x) => x.id !== c.id);
     $("#dlg-consumo").close();
     render();
-    toast("Quitada del diario");
+    toast(tr("Quitada del diario"));
   } catch (err) { fallo(err); }
 }
 
 // Busca en tiendas el precio de los vinos de la bodega que no lo tienen.
 async function buscarPrecios() {
   const pendientes = vinos.filter((v) => listaDe(v) === "bodega" && v.botellas > 0 && v.precio == null);
-  if (!pendientes.length) return toast("Todos tus vinos tienen precio");
-  if (!confirm(`Voy a buscar en tiendas el precio de ${pendientes.length} ${pendientes.length === 1 ? "vino" : "vinos"}. Tarda cerca de medio minuto por vino y gasta un poco de tu saldo de Claude. ¿Empiezo?`)) return;
+  if (!pendientes.length) return toast(tr("Todos tus vinos tienen precio"));
+  if (!confirm(tr("Voy a buscar en tiendas el precio de {vinos}. Tarda cerca de medio minuto por vino y gasta un poco de tu saldo de Claude. ¿Empiezo?", { vinos: `${pendientes.length} ${tr(pendientes.length === 1 ? "vino" : "vinos")}` }))) return;
   let hechos = 0, fallos = 0;
   for (const [i, v] of pendientes.entries()) {
-    toast(`Buscando precios… ${i + 1} de ${pendientes.length} · ${hechos} encontrados`, true);
+    toast(tr("Buscando precios… {i} de {n} · {h} encontrados", { i: i + 1, n: pendientes.length, h: hechos }), true);
     try {
       const { vino, precio } = await store.puntuaciones.buscar(v.id, "precio");
       vinos = vinos.map((x) => (x.id === vino.id ? vino : x));
@@ -1427,12 +1432,12 @@ async function buscarPrecios() {
       fallos++;
       // Si los tres primeros fallan, el problema es de configuración: parar y enseñarlo.
       if (!hechos && fallos === 3) {
-        toast("No se pudieron buscar los precios");
-        return avisar("No se pudieron buscar los precios. Error: " + (err.message || err));
+        toast(tr("No se pudieron buscar los precios"));
+        return avisar(tr("No se pudieron buscar los precios. Error: ") + (err.message || err));
       }
     }
   }
-  toast(`${hechos} ${hechos === 1 ? "precio encontrado" : "precios encontrados"}` + (pendientes.length - hechos ? `, ${pendientes.length - hechos} sin encontrar` : ""));
+  toast(tr(hechos === 1 ? "1 precio encontrado" : "{n} precios encontrados", { n: hechos }) + (pendientes.length - hechos ? tr(", {n} sin encontrar", { n: pendientes.length - hechos }) : ""));
 }
 
 // Gestos en la lista del móvil: deslizar una fila a la izquierda abre una
@@ -1498,7 +1503,7 @@ async function anadirABodega(v) {
     }
     $("#ficha").close();
     cambiarPestana("bodega");
-    toast(`«${v.nombre}» está en tu bodega con 1 botella`);
+    toast(tr("«{nombre}» está en tu bodega con 1 botella", { nombre: v.nombre }));
     abrirDialogo(nuevo);
   } catch (err) { fallo(err); }
 }
@@ -1513,7 +1518,7 @@ function copiaDe(v) {
 async function quererVino(v) {
   const nombre = claveNombre(v.nombre);
   if (vinos.some((x) => listaDe(x) === "comprar" && claveNombre(x.nombre) === nombre && (x.anada ?? null) === (v.anada ?? null))) {
-    return toast("Ya está en tu lista de la compra");
+    return toast(tr("Ya está en tu lista de la compra"));
   }
   try {
     const nuevo = await store.crear({ ...copiaDe(v), botellas: 0, lista: "comprar" });
@@ -1522,8 +1527,8 @@ async function quererVino(v) {
       store.fotos.guardar(nuevo.id, v.imagen_url).then((url) => { ponerFoto(nuevo.id, url); render(); }).catch(() => {});
     }
     render();
-    toast(`«${v.nombre}» apuntado para comprar`, false, [
-      { texto: "Ver lista", hacer: () => { $("#ficha").close(); cambiarPestana("comprar"); } },
+    toast(tr("«{nombre}» apuntado para comprar", { nombre: v.nombre }), false, [
+      { texto: tr("Ver lista"), hacer: () => { $("#ficha").close(); cambiarPestana("comprar"); } },
     ]);
   } catch (err) { fallo(err); }
 }
@@ -1543,13 +1548,13 @@ async function yaComprado(v) {
       vinos = vinos.filter((x) => x.id !== v.id).map((x) => (x.id === sumado.id ? sumado : x));
       cambiarPestana("bodega");
       render();
-      return toast(`«${sumado.nombre}»: ahora tienes ${botellasTexto(sumado.botellas)}`);
+      return toast(tr("«{nombre}»: ahora tienes {botellas}", { nombre: sumado.nombre, botellas: botellasTexto(sumado.botellas) }));
     }
     const nuevo = await store.actualizar(v.id, { lista: "bodega", botellas: 1 });
     vinos = vinos.map((x) => (x.id === nuevo.id ? nuevo : x));
     cambiarPestana("bodega");
     render();
-    toast(`«${nuevo.nombre}» está en tu bodega con 1 botella`);
+    toast(tr("«{nombre}» está en tu bodega con 1 botella", { nombre: nuevo.nombre }));
     abrirDialogo(nuevo);
   } catch (err) { fallo(err); }
 }
@@ -1559,7 +1564,7 @@ async function cargarComprar() {
     const datos = (await comprarIniciales()).map((v) => ({ ...v, botellas: 0, lista: "comprar" }));
     vinos.push(...(await store.crearVarios(datos)));
     render();
-    toast("Las 8 sugerencias están en tu lista");
+    toast(tr("Las 8 sugerencias están en tu lista"));
   } catch (err) { fallo(err); }
 }
 
@@ -1567,13 +1572,13 @@ async function cargarComprar() {
 async function subirFoto(file) {
   const vino = editando;
   const estado = $("#fotos-estado");
-  estado.textContent = "Subiendo tu foto…";
+  estado.textContent = tr("Subiendo tu foto…");
   try {
     pintarFotoActual(ponerFoto(vino.id, await store.fotos.propia(vino.id, await reducirFoto(file))));
     botonesFoto(vinos.find((x) => x.id === vino.id));
     render();
-    estado.textContent = "Foto guardada.";
-  } catch (err) { estado.textContent = "No se pudo subir: " + (err.message || err); }
+    estado.textContent = tr("Foto guardada.");
+  } catch (err) { estado.textContent = tr("No se pudo subir: ") + (err.message || err); }
 }
 
 // ---- Pestañas ----
@@ -1581,13 +1586,13 @@ function pintarPestana() {
   const probados = pestana === "probados";
   document.body.dataset.lista = pestana;
   for (const b of document.querySelectorAll("#pestanas [data-pestana]")) b.setAttribute("aria-selected", String(b.dataset.pestana === pestana));
-  $("#orden").innerHTML = ORDENES[pestana].map(([v, t]) => `<option value="${v}"${v === orden ? " selected" : ""}>${t}</option>`).join("");
+  $("#orden").innerHTML = ORDENES[pestana].map(([v, nombre]) => `<option value="${v}"${v === orden ? " selected" : ""}>${tr(nombre)}</option>`).join("");
   const comprar = pestana === "comprar";
-  const anadir = probados ? "Añadir vino probado" : comprar ? "Añadir vino por comprar" : "Añadir vino";
+  const anadir = tr(probados ? "Añadir vino probado" : comprar ? "Añadir vino por comprar" : "Añadir vino");
   $("#btn-nuevo").setAttribute("aria-label", anadir);
-  $("#btn-nuevo .txt").textContent = probados ? "Añadir probado" : comprar ? "Añadir a la lista" : "Añadir vino";
+  $("#btn-nuevo .txt").textContent = tr(probados ? "Añadir probado" : comprar ? "Añadir a la lista" : "Añadir vino");
   $("#btn-fab").setAttribute("aria-label", anadir);
-  $("#buscar").placeholder = probados ? "Buscar por vino, bodega, uva, sitio…" : "Buscar por vino, bodega, uva, país…";
+  $("#buscar").placeholder = tr(probados ? "Buscar por vino, bodega, uva, sitio…" : "Buscar por vino, bodega, uva, país…");
 }
 
 function cambiarPestana(p) {
@@ -1617,11 +1622,11 @@ function exportar() {
 async function importar(file) {
   try {
     const datos = JSON.parse(await file.text());
-    if (!Array.isArray(datos)) throw new Error("el archivo no es una lista de vinos");
-    if (!confirm(`¿Añadir ${datos.length} vinos a tu bodega?`)) return;
+    if (!Array.isArray(datos)) throw new Error(tr("el archivo no es una lista de vinos"));
+    if (!confirm(tr("¿Añadir {n} vinos a tu bodega?", { n: datos.length }))) return;
     vinos.push(...(await store.crearVarios(datos)));
     render();
-    toast(`${datos.length} vinos importados`);
+    toast(tr("{n} vinos importados", { n: datos.length }));
   } catch (err) { fallo(err); }
 }
 
@@ -1629,7 +1634,7 @@ async function cargarIniciales() {
   try {
     vinos.push(...(await store.crearVarios(await vinosIniciales())));
     render();
-    toast("Tus 37 vinos están cargados");
+    toast(tr("Tus 37 vinos están cargados"));
   } catch (err) { fallo(err); }
 }
 
@@ -1641,16 +1646,16 @@ async function pintarMiembros() {
     $("#lista-miembros").innerHTML = miembros.map((m) => `
       <li data-email="${esc(m.email)}">
         <span class="email">${esc(m.email)}</span>
-        <select aria-label="Permiso de ${esc(m.email)}">
-          <option value="lector"${m.rol === "lector" ? " selected" : ""}>Solo ver</option>
-          <option value="editor"${m.rol === "editor" ? " selected" : ""}>Puede editar</option>
+        <select aria-label="${tr("Permiso de {email}", { email: esc(m.email) })}">
+          <option value="lector"${m.rol === "lector" ? " selected" : ""}>${tr("Solo ver")}</option>
+          <option value="editor"${m.rol === "editor" ? " selected" : ""}>${tr("Puede editar")}</option>
         </select>
-        <button class="btn danger" type="button" data-quitar>Quitar</button>
+        <button class="btn danger" type="button" data-quitar>${tr("Quitar")}</button>
       </li>`).join("");
-    estado.textContent = miembros.length ? "" : "Todavía no has compartido tu bodega con nadie.";
+    estado.textContent = miembros.length ? "" : tr("Todavía no has compartido tu bodega con nadie.");
   } catch (err) {
-    estado.textContent = "No se pudo leer la lista: " + err.message +
-      (/miembros/.test(err.message) ? ". Falta pegar compartir.sql en Supabase." : "");
+    estado.textContent = tr("No se pudo leer la lista: ") + err.message +
+      (/miembros/.test(err.message) ? tr(". Falta pegar compartir.sql en Supabase.") : "");
   }
 }
 
@@ -1667,15 +1672,15 @@ function enlazarCompartir() {
       await store.miembros.guardar(email, $("#miembro-rol").value);
       $("#miembro-email").value = "";
       await pintarMiembros();
-      $("#compartir-estado").textContent = `Listo. Dile a ${email} que entre en esta web con ese correo.`;
-    } catch (err) { $("#compartir-estado").textContent = "No se pudo añadir: " + err.message; }
+      $("#compartir-estado").textContent = tr("Listo. Dile a {email} que entre en esta web con ese correo.", { email });
+    } catch (err) { $("#compartir-estado").textContent = tr("No se pudo añadir: ") + err.message; }
   });
   $("#lista-miembros").addEventListener("change", async (e) => {
     const li = e.target.closest("li");
     try {
       await store.miembros.guardar(li.dataset.email, e.target.value);
-      $("#compartir-estado").textContent = "Permiso cambiado.";
-    } catch (err) { $("#compartir-estado").textContent = "No se pudo cambiar: " + err.message; }
+      $("#compartir-estado").textContent = tr("Permiso cambiado.");
+    } catch (err) { $("#compartir-estado").textContent = tr("No se pudo cambiar: ") + err.message; }
   });
   $("#lista-miembros").addEventListener("click", async (e) => {
     if (!e.target.closest("[data-quitar]")) return;
@@ -1683,12 +1688,32 @@ function enlazarCompartir() {
     try {
       await store.miembros.quitar(email);
       await pintarMiembros();
-      $("#compartir-estado").textContent = `${email} ya no tiene acceso.`;
-    } catch (err) { $("#compartir-estado").textContent = "No se pudo quitar: " + err.message; }
+      $("#compartir-estado").textContent = tr("{email} ya no tiene acceso.", { email });
+    } catch (err) { $("#compartir-estado").textContent = tr("No se pudo quitar: ") + err.message; }
   });
 }
 
 // ---- Sesión ----
+// Aviso de que la bodega que se ve es de otra persona.
+function pintarAcceso() {
+  const ajena = acceso.rol !== "dueno";
+  $("#info-acceso").hidden = !ajena;
+  $("#info-acceso").textContent = ajena
+    ? `${tr("Bodega de {dueno}", { dueno: acceso.dueno_email ?? tr("otra persona") })} · ${tr(soloVer() ? "solo puedes verla" : "puedes editarla")}`
+    : "";
+}
+
+// Al cambiar de idioma se vuelve a pintar todo lo que está a la vista.
+function cambioDeIdioma() {
+  traducirEstatico();
+  pintarPestana();
+  pintarAcceso();
+  if (store) render();
+  if (!$("#dlg").open) return;
+  resumirSecciones();
+  pintarNota();
+}
+
 async function mostrar(usuario) {
   const dentro = !!usuario;
   $("#login").hidden = dentro;
@@ -1706,10 +1731,7 @@ async function mostrar(usuario) {
   }
   const ajena = acceso.rol !== "dueno";
   document.body.classList.toggle("solo-ver", soloVer());
-  $("#info-acceso").hidden = !ajena;
-  $("#info-acceso").textContent = ajena
-    ? `Bodega de ${acceso.dueno_email ?? "otra persona"} · ${soloVer() ? "solo puedes verla" : "puedes editarla"}`
-    : "";
+  pintarAcceso();
   $("#btn-compartir").hidden = !store.miembros || ajena;
   $("#btn-fotos-todas").hidden = !store.fotos || soloVer();
   $("#btn-igualar").hidden = !store.fotos || soloVer();
@@ -1727,7 +1749,7 @@ async function mostrar(usuario) {
   } catch (err) {
     console.error(err);
     const aviso = $("#aviso-demo");
-    aviso.textContent = "No se pudieron leer tus vinos: " + (err.message || err) + ". Recarga la página.";
+    aviso.textContent = tr("No se pudieron leer tus vinos: ") + (err.message || err) + tr(". Recarga la página.");
     aviso.hidden = false;
     $("#app").hidden = true;
     return;
@@ -1920,12 +1942,12 @@ function enlazar() {
   $("#form-login").addEventListener("submit", async (e) => {
     e.preventDefault();
     const estado = $("#login-estado");
-    estado.textContent = "Enviando…";
+    estado.textContent = tr("Enviando…");
     try {
       await store.entrar($("#login-email").value.trim());
-      estado.textContent = "Listo. Abre el enlace que te ha llegado al correo desde este mismo dispositivo.";
+      estado.textContent = tr("Listo. Abre el enlace que te ha llegado al correo desde este mismo dispositivo.");
     } catch (err) {
-      estado.textContent = "No se pudo enviar: " + (err.message || err);
+      estado.textContent = tr("No se pudo enviar: ") + (err.message || err);
     }
   });
 }
@@ -1947,13 +1969,15 @@ function registrarServiceWorker() {
 }
 
 async function iniciar() {
+  traducirEstatico();
+  enlazarIdioma(cambioDeIdioma);
   enlazar();
   try {
     store = await crearStore();
   } catch (err) {
     console.error(err);
     const aviso = $("#aviso-demo");
-    aviso.textContent = "No se pudo conectar con la base de datos: " + (err.message || err) + ". Recarga la página.";
+    aviso.textContent = tr("No se pudo conectar con la base de datos: ") + (err.message || err) + tr(". Recarga la página.");
     aviso.hidden = false;
     return;
   }
