@@ -1,9 +1,10 @@
 // «¿Qué abro hoy?»: Claude propone tres vinos de la bodega para una comida
 // o una ocasión, dando prioridad a los que conviene beber pronto.
 //
-// POST { pregunta, dueno } → { comentario, recomendaciones: [{ vino_id, motivo, servicio }] }
+// POST { pregunta, dueno, idioma } → { comentario, recomendaciones: [{ vino_id, motivo, servicio }] }
 //   pregunta: qué se va a comer o qué apetece (texto libre; puede ir vacío)
 //   dueno:    id del dueño de la bodega que se está viendo
+//   idioma:   "es" (por defecto) o "de": idioma de la respuesta
 //
 // Secretos necesarios: ANTHROPIC_API_KEY. Las claves de Supabase las pone
 // Supabase automáticamente.
@@ -57,9 +58,12 @@ const ESQUEMA = {
   additionalProperties: false,
 };
 
-const SISTEMA = `Eres el sumiller de una bodega personal en España. Te llega la lista de vinos que hay en la
+// Idioma en que se escriben el comentario, los motivos y el servicio.
+const IDIOMAS: Record<string, string> = { es: "en español", de: "en alemán (tuteando, con «du»)" };
+
+const sistema = (idioma: string) => `Eres el sumiller de una bodega personal en España. Te llega la lista de vinos que hay en la
 bodega (solo los que tienen botellas) y lo que su dueño va a comer o le apetece. Propón hasta tres vinos
-DE ESA LISTA, el mejor primero, en español y con trato cercano.
+DE ESA LISTA, el mejor primero, ${IDIOMAS[idioma] ?? IDIOMAS.es} y con trato cercano.
 
 Criterios, por este orden:
 1. Que vaya bien con la comida o la ocasión.
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
     if (!Deno.env.get("ANTHROPIC_API_KEY")) {
       return respuesta({ error: "Falta el secreto ANTHROPIC_API_KEY en Supabase" }, 500);
     }
-    const { pregunta, dueno } = await req.json();
+    const { pregunta, dueno, idioma } = await req.json();
     const texto = String(pregunta ?? "").trim().slice(0, 600);
 
     // Cliente con la sesión del usuario: las políticas RLS deciden qué vinos ve.
@@ -111,7 +115,7 @@ Deno.serve(async (req) => {
       // Si el modelo rechaza la petición, la API la repite con el modelo que recomienda.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: SISTEMA,
+      system: sistema(String(idioma ?? "es")),
       // La tarea es sencilla: con poco razonamiento basta y sale más barato.
       output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMA } },
       messages: [{

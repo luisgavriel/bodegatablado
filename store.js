@@ -2,6 +2,7 @@
 // nube y se sincronizan entre dispositivos. Sin configurar, se guardan solo
 // en este navegador (modo demo).
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { idioma } from "./i18n.js";
 
 const CAMPOS = ["nombre", "bodega", "denominacion", "pais", "tipo", "uvas", "anada",
   "botellas", "estado", "ventana", "puntuacion", "cata", "notas", "imagen_url", "ubicacion",
@@ -150,7 +151,7 @@ async function crearStoreSupabase() {
     },
     // «¿Qué abro hoy?»: { comentario, recomendaciones: [{ vino_id, motivo, servicio }] }.
     sumiller: {
-      recomendar(pregunta) { return invocar("recomendar", { pregunta, dueno: acceso.dueno }); },
+      recomendar(pregunta) { return invocar("recomendar", { pregunta, dueno: acceso.dueno, idioma: idioma() }); },
     },
     // Lee la foto de una etiqueta con Claude: { vino: {...campos}, aviso }.
     etiqueta: {
