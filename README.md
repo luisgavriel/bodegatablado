@@ -115,7 +115,12 @@ idioma al momento; la elección se recuerda en cada navegador
 si falta una, se ve el español. Países y fórmulas de la ventana («hasta
 2030» → «bis 2030») también se traducen al mostrarlos. «¿Qué abro hoy?»
 responde en el idioma elegido (la función `recomendar` recibe `idioma`).
-Lo que escribes en cada vino (cata, notas…) se guarda tal cual.
+La nota de cata y las notas de cada vino tienen su traducción al alemán en
+`cata_de` y `notas_de` (`supabase/traducciones.sql`). La función `traducir`
+(Claude Haiku, una fracción de céntimo por vino) la rellena al crear un vino
+o al cambiar su cata o sus notas, y con la app en alemán también traduce, en
+segundo plano y hasta 15 cada vez, los vinos que aún no la tienen (p. ej.
+los añadidos desde el chat). Sin traducción se ve el texto original.
 
 ## Compartir la bodega
 
